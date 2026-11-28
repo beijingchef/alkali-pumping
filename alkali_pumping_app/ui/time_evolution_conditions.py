@@ -13,7 +13,8 @@ from ..physics.time_evolution import TIME_EVOLUTION_MODEL_VERSION
 
 
 FORMAT = "alkali_pumping_time_evolution"
-SCHEMA_VERSION = "2.12"
+SCHEMA_VERSION = "2.13"
+PREVIOUS_SCHEMA_VERSION = "2.12"
 PREFIX = "te_"
 PLOTTED_MOMENTS = (
     "Hyperfine polarization", "Electron polarization", "F_x", "F_y", "F_z",
@@ -48,6 +49,7 @@ for _label in ("A", "B"):
         f"zeeman_axis_{_label}": "z", f"moment_axis_{_label}": "z", f"probe_scan_axis_{_label}": "z",
         f"plotted_probe_signals_{_label}": ["Optical rotation"],
         f"plotted_scan_signals_{_label}": ["Optical rotation"],
+        f"probe_scan_population_snapshot_{_label}": "Steady state",
         f"probe_scan_min_MHz_{_label}": -7000.0, f"probe_scan_max_MHz_{_label}": 7000.0,
         f"transition_{_label}1": f"{_lower_F:g}→{_upper_F:g}",
         f"det_rel_{_label}1": 0.0,
@@ -101,6 +103,7 @@ def validate_settings(values):
         choices[f"zeeman_axis_{label}"] = ["x", "y", "z"]
         choices[f"moment_axis_{label}"] = ["x", "y", "z"]
         choices[f"probe_scan_axis_{label}"] = SCAN_POPULATION_AXES
+        choices[f"probe_scan_population_snapshot_{label}"] = ["Steady state", "End of pump"]
         for number in (1, 2, 3):
             prefix = f"{label}{number}"
             choices[f"line_{prefix}"] = ["D1", "D2"]
@@ -169,8 +172,15 @@ def parse_settings_payload(payload):
     if not isinstance(payload, dict) or payload.get("app") != "alkali_pumping" or payload.get("format") != FORMAT:
         raise ValueError("This is not a Time evolution settings file.")
     version = payload.get("version")
-    if version != SCHEMA_VERSION:
-        raise ValueError(f"Unsupported Time evolution settings version; expected {SCHEMA_VERSION}.")
+    if version not in (SCHEMA_VERSION, PREVIOUS_SCHEMA_VERSION):
+        raise ValueError(f"Unsupported Time evolution settings version; expected {SCHEMA_VERSION} or {PREVIOUS_SCHEMA_VERSION}.")
     if payload.get("physics_model") != TIME_EVOLUTION_MODEL_VERSION:
         raise ValueError("Unsupported or missing Time evolution physics model.")
-    return validate_settings(payload.get("settings"))
+    settings = payload.get("settings")
+    if version == PREVIOUS_SCHEMA_VERSION:
+        if not isinstance(settings, dict):
+            raise ValueError("Settings must be a JSON object.")
+        settings = dict(settings)
+        for label in ("A", "B"):
+            settings[f"probe_scan_population_snapshot_{label}"] = "Steady state"
+    return validate_settings(settings)

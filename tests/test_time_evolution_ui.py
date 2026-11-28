@@ -745,7 +745,7 @@ class TimeEvolutionUiTests(unittest.TestCase):
                     self.assertTrue(state[sidebar.key("load_error")])
                 else:
                     self.assertIsNone(state[sidebar.key("load_error")])
-                    self.assertEqual(state[sidebar.key("load_success")], "Loaded Time evolution settings.")
+                    self.assertNotIn(sidebar.key("load_success"), state)
 
     def test_acc_save_publishes_committed_conditions_without_a_trigger_widget(self):
         from alkali_pumping_app.ui import downloads

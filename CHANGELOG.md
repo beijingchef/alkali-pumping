@@ -1,5 +1,151 @@
 # Changelog
 
+## 6.21.35 - 2026-11-29
+
+- Prepare AMPS GIF and HTML as stable downloads when Save as opens, avoiding
+  invalidated deferred callbacks during timed plot updates. Show a clear error
+  for an unphysical RF cycle.
+- Draw thicker dashed transition-frequency markers on the atomic and optical
+  response plots.
+
+## 6.21.34 - 2026-11-29
+
+- Use the opened magnetometer condition file's name in the sidebar Setting name
+  field. Hide successful load messages on Magnetometer and Time evolution while
+  keeping load errors visible.
+
+## 6.21.33 - 2026-11-28
+
+- Replace the AMPS Mathematica notebook export with a self-contained HTML
+  animation that uses the live canvas renderer and supports mouse viewing
+  gestures offline. Remove the notebook generator.
+
+## 6.21.32 - 2026-11-28
+
+- Set the AMPS conditions-to-canvas column width ratio to 2:8.
+
+## 6.21.31 - 2026-11-28
+
+- Make the AMPS canvas square and center it in the right column. Use the
+  conditions' height as its side when the column is wide enough; preserve
+  square GIF framing.
+
+## 6.21.30 - 2026-11-28
+
+- Put AMPS conditions and canvas in two columns below the playback, manifold,
+  help, and Save as row. Match the canvas height to the condition controls and
+  preserve the surface proportions and current GIF view.
+
+## 6.21.29 - 2026-11-28
+
+- Match the AMPS plot frame height to the neighboring plotting controls as
+  their layout changes, while preserving the canvas aspect ratio.
+
+## 6.21.28 - 2026-11-28
+
+- Match AMPS GIF shading to the live canvas's amber color stops, directional
+  lighting, and per-frame surface scale.
+- Recenter the AMPS plot by double-clicking it. Move the gesture guidance into
+  the help popover, explain the plotted probability and weak-RF time evolution
+  with readable math symbols in a separate paragraph, and enlarge the plot
+  using the freed caption space.
+
+## 6.21.27 - 2026-11-28
+
+- Save one four-second AMPS GIF cycle at the same resolution and mesh detail.
+- Place the atomic manifold checkboxes on one row with F-only labels. Add
+  colons to the atomic and optical control labels and give the adjacent
+  selectors more width.
+
+## 6.21.26 - 2026-11-28
+
+- Remove the redundant RF-sweep transition table while retaining resonance
+  markers. Put atomic and optical selectors beside their labels; use Fa/Fb
+  checkboxes and shorter displayed multipole names without changing saved
+  condition values.
+- Export optical rotation and ellipticity CSV values in mrad/nT. Render AMPS
+  GIFs at the live canvas resolution and mesh density, with two cycles to
+  limit file size.
+
+## 6.21.25 - 2026-11-28
+
+- Start Atomic response collapsed and shorten the Zeeman and rate-matrices
+  expander titles by removing the alkali identifier.
+- Show optical rotation and ellipticity in mrad/nT, with matching display
+  columns alongside the CSV's rad/nT values. Use two significant digits for
+  vertical ticks on atomic and optical response plots.
+
+## 6.21.24 - 2026-11-28
+
+- Shorten the Field response, Atomic response, and Optical response expander
+  titles and restore default title styling for every magnetometer expander.
+- Refresh the AMPS browser component when the app version changes so the
+  corrected pitch drag direction takes effect in an existing session.
+
+## 6.21.23 - 2026-11-28
+
+- Apply the larger centered title only to the Zeeman properties, Alkali field
+  response, and optical transition frequencies expanders. Keep nested rate
+  matrices at the default title style.
+- Reverse AMPS vertical drag so pitch follows the expected mouse direction.
+
+## 6.21.22 - 2026-11-28
+
+- Give the AMPS surface a full 2π pitch response per plot-height drag with no
+  pitch limit. Center and enlarge the Zeeman expander label, and group the RF
+  controls through the optical response in an Alkali field response expander.
+- Save and restore ACC main-panel Zeeman columns, AMPS controls, and camera
+  views in condition schema 6.17. Save the Time evolution population snapshot
+  in settings schema 2.13. Load v6.16 and v2.12 files with defaults for the
+  new fields while retaining their previously saved settings.
+
+## 6.21.21 - 2026-11-28
+
+- Replace bounded yaw and pitch dragging on the AMPS surface with unrestricted
+  trackball rotation, including roll. Use the supplied top-down toroidal view
+  as the default while preserving already adjusted camera views.
+- Export five-cycle GIFs from the current phase and live viewing angle, zoom,
+  and pan. The browser passes its camera snapshot to the export renderer.
+
+## 6.21.20 - 2026-11-28
+
+- Start each AMPS x, y, and z axis arrow where it exits the angular probability
+  surface instead of drawing its shaft across the surface. Double the axis
+  label size in the live plot, GIF, and Mathematica export.
+
+## 6.21.19 - 2026-11-28
+
+- Replace the AMPS evolution download button with a Save as menu. It offers
+  the editable Mathematica notebook and a direct GIF download containing
+  five four-second RF cycles for the selected manifold and RF settings.
+
+## 6.21.18 - 2026-11-28
+
+- Show exact RF frequency and response values when hovering near a curve in
+  the ACC atomic and optical response plots. Keep the same response samples,
+  curve colors/styles, resonance markers, and CSV data.
+- Let Ctrl+drag or middle-drag pan the angular probability surface. Its Center
+  plot button recenters the current rotated and zoomed shape without resetting
+  the camera.
+
+## 6.21.17 - 2026-11-27
+
+- Restyle the ACC angular probability surface in warm orange and gold with
+  stronger directional lighting, following the supplied reference image.
+- Put Start/Stop at the left, the selected F and manifold population at the
+  center, and help/download at the right of the first expander row. Stack the
+  F, RF frequency, amplitude, and phase controls to the left of a centered
+  surface enlarged by about 10%.
+
+## 6.21.16 - 2026-11-27
+
+- Draw labeled laboratory x, y, and z arrows in the ACC angular probability
+  surface itself, rotating them with the mouse-controlled view.
+- Replace the angular probability CSV download with a self-contained Mathematica
+  notebook. It embeds the selected manifold's equilibrium populations and
+  weak-RF coherence response, then animates the same probability surface over
+  one RF cycle.
+
 ## 6.21.15 - 2026-11-27
 
 - Group the ACC angular probability help and CSV buttons together at the right

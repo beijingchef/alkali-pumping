@@ -109,14 +109,14 @@ class MagnetometryUiTests(unittest.TestCase):
         self.assertNotIn("Display", [item.value for item in app.sidebar.header])
         self.assertNotIn("Show rate matrices", [item.label for item in app.checkbox])
         self.assertFalse(app.exception)
-        zeeman = next(item for item in app.expander if "ground-state Zeeman" in item.label)
-        matrices = next(item for item in zeeman.expander if item.label == "Alkali A rate matrices")
+        zeeman = next(item for item in app.expander if item.label == "Zeeman properties and populations")
+        matrices = next(item for item in zeeman.expander if item.label == "Rate matrices")
         self.assertFalse(matrices.proto.expanded)
         self.assertFalse(matrices.dataframe)
         app.session_state["acc_rate_matrices_open_A"] = True
         app.run()
         self.assertFalse(app.exception)
-        zeeman = next(item for item in app.expander if "ground-state Zeeman" in item.label)
+        zeeman = next(item for item in app.expander if item.label == "Zeeman properties and populations")
         self.assertEqual(len(zeeman.expander[0].dataframe), 6)
         app.session_state["acc_rate_matrices_open_A"] = False
         with patch.object(st, "dataframe", side_effect=AssertionError("Closed matrix rendering")):
@@ -132,18 +132,26 @@ class MagnetometryUiTests(unittest.TestCase):
         with patch.object(st, "pyplot", wraps=st.pyplot) as plots:
             app.run()
         self.assertFalse(app.exception)
-        self.assertEqual(plots.call_count, 3)
-        self.assertEqual(len(app.get("download_button")), 4)
+        self.assertEqual(plots.call_count, 1)
+        charts = app.get("vega_lite_chart")
+        self.assertEqual(len(charts), 1)
+        for chart in charts:
+            layers = json.loads(chart.proto.spec)["layer"]
+            hover = next(layer for layer in layers if layer.get("mark", {}).get("type") == "circle")
+            self.assertEqual(
+                {item["field"] for item in hover["encoding"]["tooltip"]},
+                {"Series", "frequency_Hz", "value"},
+            )
+        self.assertEqual(len(app.get("download_button")), 2)
         surface = next(item for item in app.expander if "Angular momentum probability surface" in item.label)
         columns = surface.get("column")
-        self.assertEqual(len(columns), 9)
-        self.assertEqual(len(columns[0].get("selectbox")), 1)
-        self.assertEqual(len(columns[4].get("button")), 1)
-        self.assertEqual(len(columns[5].get("popover")), 1)
-        self.assertEqual(len(columns[5].get("caption")), 1)
-        self.assertEqual(len(columns[5].get("download_button")), 1)
-        self.assertEqual(len(columns[7].get("bidi_component")), 1)
-        self.assertFalse(columns[7].get("caption"))
+        self.assertEqual(len(columns), 5)
+        self.assertEqual(len(columns[0].get("button")), 1)
+        self.assertEqual(len(columns[2].get("popover")), 2)
+        self.assertEqual(len(columns[2].get("caption")), 1)
+        self.assertEqual(len(columns[2].get("download_button")), 0)
+        self.assertEqual(len(columns[3].get("selectbox")), 1)
+        self.assertEqual(len(columns[4].get("bidi_component")), 1)
         self.assertEqual(len(surface.get("bidi_component")), 1)
         self.assertEqual(app.selectbox(key="acc_surface_manifold_F_A").value, 2.0)
         app.selectbox(key="acc_surface_manifold_F_A").set_value(1.0).run()
@@ -155,6 +163,30 @@ class MagnetometryUiTests(unittest.TestCase):
             app.slider(key="acc_surface_phase_deg_A").set_value(90).run()
         self.assertFalse(app.exception)
         self.assertEqual(app.slider(key="acc_surface_phase_deg_A").value, 90)
+
+    def test_response_axes_use_requested_units_and_tick_precision(self):
+        app = self.app()
+        self.assertEqual(app.selectbox(key="_result_widget_probe_manifold_A").options[0], "Total")
+        self.assertEqual(app.selectbox(key="_result_widget_probe_manifold_A").label,
+                         "Detected manifold:")
+        self.assertEqual(app.selectbox(key="_result_widget_probe_signal_A").label,
+                         "Probe signal:")
+        multipole = app.selectbox(key="_result_widget_probe_response_component_A")
+        self.assertEqual(multipole.label, "multipole contribution:")
+        self.assertEqual(multipole.options, ["Orientation", "Alignment", "Total"])
+        optical = next(item for item in app.expander if item.label == "Optical response")
+        spec = json.loads(optical.get("vega_lite_chart")[0].proto.spec)
+        line = next(layer for layer in spec["layer"]
+                    if layer.get("mark", {}).get("type") == "line")
+        self.assertEqual(line["encoding"]["y"]["title"], "dψ/dB_rf (mrad/nT)")
+        self.assertEqual(line["encoding"]["y"]["axis"]["format"], ".2g")
+        app.session_state["acc_atomic_open_A"] = True
+        app.run()
+        atomic = next(item for item in app.expander if item.label == "Atomic response")
+        spec = json.loads(atomic.get("vega_lite_chart")[0].proto.spec)
+        line = next(layer for layer in spec["layer"]
+                    if layer.get("mark", {}).get("type") == "line")
+        self.assertEqual(line["encoding"]["y"]["axis"]["format"], ".2g")
 
     def test_angular_surface_start_stop_and_close_control_playback(self):
         app = self.app()
@@ -183,9 +215,25 @@ class MagnetometryUiTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertFalse(app.session_state["acc_surface_playing_A"])
 
+    def test_angular_surface_save_as_prepares_static_files_when_open(self):
+        app = self.app()
+        app.session_state["acc_surface_open_A"] = True
+        app.session_state["acc_surface_save_as_A"] = True
+        with patch.object(st, "download_button", wraps=st.download_button) as downloads:
+            app.run()
+        self.assertFalse(app.exception)
+        gif_call = next(
+            call for call in downloads.call_args_list
+            if call.kwargs.get("key") == "download_angular_probability_gif_A"
+        )
+        self.assertFalse(callable(gif_call.kwargs["data"]))
+        self.assertTrue(gif_call.kwargs["data"].startswith(b"GIF89a"))
+        self.assertIn("Self-contained html", [button.label for button in app.get("download_button")])
+        self.assertEqual(len(app.get("download_button")), 4)
+
     def test_closed_sections_defer_solve_readouts_exports_and_refresh_when_opened(self):
         app = self.app()
-        for section in ("zeeman", "atomic", "optical", "transitions", "rf_transitions"):
+        for section in ("zeeman", "atomic", "optical", "transitions"):
             app.session_state[f"acc_{section}_open_A"] = False
         cache.equilibrium_cached.clear()
         cache.contexts_cached.clear()
@@ -211,7 +259,11 @@ class MagnetometryUiTests(unittest.TestCase):
         from alkali_pumping_app.ui import downloads
         with FragmentSession() as session:
             app = self.app()
-            with patch.object(st, "pyplot", wraps=st.pyplot) as plot:
+            self.assertFalse(next(item for item in app.expander
+                                  if item.label == "Atomic response").proto.expanded)
+            app.session_state["acc_atomic_open_A"] = True
+            app.run()
+            with patch.object(st, "altair_chart", wraps=st.altair_chart) as plot:
                 app.selectbox(key="_result_widget_rf_observable_A").select("Fy")
                 session.run(app, "_result_widget_rf_observable_A")
             self.assertFalse(app.exception)
@@ -227,7 +279,7 @@ class MagnetometryUiTests(unittest.TestCase):
             self.assertEqual(saved["rf_observable_A"], "Fy")
             self.assertEqual(saved["probe_signal_A"], "ellipticity")
             app.session_state["acc_optical_open_A"] = False
-            with patch.object(st, "pyplot", side_effect=AssertionError("Closing section plotted")):
+            with patch.object(st, "altair_chart", side_effect=AssertionError("Closing section plotted")):
                 session.run(app, "acc_optical_open_A")
             self.assertFalse(app.exception)
             app.switch_page("alkali_pumping_app/pages/atomic_properties.py").run()

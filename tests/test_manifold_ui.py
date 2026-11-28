@@ -15,8 +15,13 @@ class ManifoldUiTests(unittest.TestCase):
         self.assertFalse(app.exception)
         app.switch_page("alkali_pumping_app/pages/ACC-Magnetometer.py").run()
         self.assertFalse(app.exception)
+        app.session_state["acc_atomic_open_A"] = True
+        app.run()
         self.assertEqual(app.session_state["rf_manifold_A"], "Both")
-        app.selectbox(key="_result_widget_rf_manifold_A").select("Fb").run()
+        self.assertEqual(app.checkbox(key="_result_widget_rf_manifold_A_Fa").label, "F=2")
+        self.assertEqual(app.checkbox(key="_result_widget_rf_manifold_A_Fb").label, "F=1")
+        self.assertEqual(app.selectbox(key="_result_widget_rf_observable_A").label, "Observable:")
+        app.checkbox(key="_result_widget_rf_manifold_A_Fa").uncheck().run()
         self.assertFalse(app.exception)
         app.selectbox(key="_result_widget_rf_observable_A").select("Q_ij").run()
         app.selectbox(key="_result_widget_probe_manifold_A").select("Fb").run()
@@ -38,7 +43,9 @@ class ManifoldUiTests(unittest.TestCase):
         app.session_state["result_species_tab"] = "Alkali B — Rb85"
         app.run()
         self.assertFalse(app.exception)
-        app.selectbox(key="_result_widget_rf_manifold_B").select("Fa").run()
+        app.session_state["acc_atomic_open_B"] = True
+        app.run()
+        app.checkbox(key="_result_widget_rf_manifold_B_Fb").uncheck().run()
         app.selectbox(key="_result_widget_probe_manifold_B").select("Fb").run()
         self.assertFalse(app.exception)
         self.assertEqual(app.session_state["rf_manifold_A"], "Fb")
@@ -48,7 +55,8 @@ class ManifoldUiTests(unittest.TestCase):
         app.session_state["result_species_tab"] = "Alkali A — Rb87"
         app.run()
         self.assertFalse(app.exception)
-        self.assertEqual(app.selectbox(key="_result_widget_rf_manifold_A").value, "Fb")
+        self.assertFalse(app.checkbox(key="_result_widget_rf_manifold_A_Fa").value)
+        self.assertTrue(app.checkbox(key="_result_widget_rf_manifold_A_Fb").value)
 
 
 if __name__ == "__main__":

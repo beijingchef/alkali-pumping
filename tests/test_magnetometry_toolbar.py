@@ -37,7 +37,7 @@ class MagnetometryToolbarTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertEqual(solve.call_count, 1)
         self.assertFalse(any("Pending condition changes" in item.value for item in app.info))
-        self.assertEqual(len(app.get("download_button")), 3)
+        self.assertEqual(len(app.get("download_button")), 2)
 
     def test_pending_fragment_toggles_and_closed_apply_do_not_solve(self):
         with FragmentSession() as session:
@@ -51,7 +51,7 @@ class MagnetometryToolbarTests(unittest.TestCase):
                 session.run(app, "acc_optical_open_A")
             self.assertFalse(app.exception)
             self.assertTrue(any("Press Apply" in item.value for item in app.info))
-            for section in ("zeeman", "atomic", "optical", "rf_transitions", "transitions"):
+            for section in ("zeeman", "atomic", "optical", "transitions"):
                 app.session_state[f"acc_{section}_open_A"] = False
             with patch.object(cache, "solve_alkali_equilibrium", side_effect=AssertionError("Closed Apply solved")):
                 app.button(key="acc_apply_conditions").click().run()
@@ -64,6 +64,8 @@ class MagnetometryToolbarTests(unittest.TestCase):
 
     def test_readout_edits_remain_immediate_and_auto_update_applies_pending_changes(self):
         app = self.app()
+        app.session_state["acc_atomic_open_A"] = True
+        app.run()
         app.checkbox(key="acc_auto_update").uncheck().run()
         applied = app.session_state["acc_applied_physics"]
         with ExitStack() as stack:

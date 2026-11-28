@@ -48,7 +48,7 @@ class ManifoldExportTests(unittest.TestCase):
                 np.testing.assert_allclose(frame[f"{rank}_{field}_per_nT"],
                     frame[f"Fa_{rank}_{field}_per_nT"] + frame[f"Fb_{rank}_{field}_per_nT"],
                     atol=1e-14)
-        self.assertEqual(set(frame["units"]), {"rad/nT"})
+        self.assertEqual(set(frame["units"]), {"mrad/nT"})
         self.assertEqual(set(frame["displayed_manifold"]), {"Fb"})
         self.assertEqual(set(frame["quadrature_plot_factor"]), {-1.0})
 

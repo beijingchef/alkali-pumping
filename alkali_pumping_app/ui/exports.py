@@ -122,25 +122,27 @@ def weak_probe_export_dataframe(
     uniform_relaxation_rate_s=0.0,
 ):
     """Return total and rank-resolved weak-probe readouts per RF field."""
+    angle_scale = 1000.0 if signal in ("rotation", "ellipticity") else 1.0
     data = {"frequency_Hz": np.asarray(frequencies_hz, dtype=float)}
     for component in ("total", "scalar", "orientation", "alignment"):
         values = response[component][signal]
         for field in ("amplitude", "in_phase", "quadrature"):
             data[f"{component}_{field}_per_nT"] = (
                 np.asarray(values[field], dtype=float)
-                * float(rf_rabi_rad_s_per_nT)
+                * float(rf_rabi_rad_s_per_nT) * angle_scale
             )
     frame = pd.DataFrame(data)
     frame["signal"] = signal
     frame["units"] = (
-        "rad/nT" if signal in ("rotation", "ellipticity") else "1/nT"
+        "mrad/nT" if angle_scale != 1.0 else "1/nT"
     )
     frame["rf_rabi_rad_s_per_nT"] = float(rf_rabi_rad_s_per_nT)
     for manifold, parts in (manifold_response or {}).items():
         for component, signals in parts.items():
             for field in ("amplitude", "in_phase", "quadrature"):
                 frame[f"{manifold}_{component}_{field}_per_nT"] = (
-                    np.asarray(signals[signal][field], dtype=float) * rf_rabi_rad_s_per_nT
+                    np.asarray(signals[signal][field], dtype=float)
+                    * rf_rabi_rad_s_per_nT * angle_scale
                 )
         if manifold_F:
             frame[f"{manifold}_F"] = manifold_F[manifold]

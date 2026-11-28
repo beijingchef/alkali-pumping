@@ -4,7 +4,6 @@ from hashlib import sha256
 import pickle
 from time import monotonic
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -19,7 +18,9 @@ from alkali_pumping_app.ui.exports import (
 )
 from alkali_pumping_app.ui.population_plot import render_population_plot as _render_population_plot
 from alkali_pumping_app.ui.angular_probability import render_angular_probability_surfaces
-from alkali_pumping_app.ui.plot_style import style_matplotlib_axis_text
+from alkali_pumping_app.ui.angular_probability_gif import angular_probability_gif
+from alkali_pumping_app.ui.angular_probability_html import angular_probability_html
+from alkali_pumping_app.ui.hover_response_plot import render_hover_response_plot
 from alkali_pumping_app.ui.magnetic_field import render_field_controls
 from alkali_pumping_app.ui.page_state import register_persistent_page_settings, preserve_persistent_page_settings
 from alkali_pumping_app.physics.field_geometry import static_field_vector_nT
@@ -28,7 +29,6 @@ from alkali_pumping_app.ui.magnetometry_cache import (
 )
 from alkali_pumping_app.physics.rf_response import weak_rf_density_phasor
 from alkali_pumping_app.ui.rf_display import (
-    add_probe_decomposition_legend,
     prepare_weak_rf_plot_values,
     rf_component_legend_label,
 )
@@ -55,13 +55,15 @@ register_persistent_page_settings(
         "pump_configuration_tab",
         "probe_configuration_tab",
         "result_species_tab",
+        *(f"acc_field_response_open_{label}" for label in ("A", "B")),
         "zeeman_visible_columns_A",
         "zeeman_visible_columns_B",
+        *(f"acc_surface_manifold_F_{label}" for label in ("A", "B")),
         "acc_auto_update",
         *(f"acc_surface_{field}_{label}" for field in ("open", "frequency_hz", "amplitude_nT", "phase_deg")
           for label in ("A", "B")),
         *(f"acc_{section}_open_{label}" for label in ("A", "B")
-          for section in ("zeeman", "atomic", "optical", "transitions", "rf_transitions", "rate_matrices")),
+          for section in ("zeeman", "atomic", "optical", "transitions", "rate_matrices")),
     )
 )
 
@@ -846,7 +848,7 @@ with st.sidebar:
             open_file_button(
                 type=["json"],
                 key="condition_file_uploader",
-                help=f"Load ACC condition files in the current v{CONDITION_SCHEMA_VERSION} format. Older formats are unsupported.",
+                help=f"Load ACC condition files in v{CONDITION_SCHEMA_VERSION} or v6.16 format.",
                 on_change=load_condition_callback,
             )
         with save_col:
@@ -864,8 +866,6 @@ with st.sidebar:
             mime="application/json",
             key="save_condition_button",
         )
-        if st.session_state.get("_condition_load_message"):
-            st.success(st.session_state.pop("_condition_load_message"))
         if st.session_state.get("_condition_load_error"):
             st.error("Could not load condition file: " + st.session_state.pop("_condition_load_error"))
 
@@ -1169,6 +1169,30 @@ def _prime_result_widget(state_key):
     return widget_key
 
 
+def _result_selectbox_row(caption, options, state_key, *, format_func=None,
+                          proportions=(0.54, 0.46)):
+    label_col, selector_col = st.columns(proportions, gap="xsmall", vertical_alignment="center")
+    with label_col:
+        st.markdown(caption)
+    with selector_col:
+        kwargs = {"format_func": format_func} if format_func is not None else {}
+        st.selectbox(
+            caption, options, key=_prime_result_widget(state_key),
+            label_visibility="collapsed", width="stretch",
+            on_change=_store_result_widget_value, args=(state_key,), **kwargs,
+        )
+
+
+def _store_rf_manifold_checkboxes(label, changed_manifold):
+    selected = [manifold for manifold in ("Fa", "Fb")
+                if st.session_state[f"_result_widget_rf_manifold_{label}_{manifold}"]]
+    if not selected:
+        # The RF plot needs at least one manifold; restore the last unchecked box.
+        st.session_state[f"_result_widget_rf_manifold_{label}_{changed_manifold}"] = True
+        selected = [changed_manifold]
+    st.session_state[f"rf_manifold_{label}"] = "Both" if len(selected) == 2 else selected[0]
+
+
 def _store_zeeman_column_visibility(label, column_key, widget_key):
     """Update a species' ordered visible-column list from one checkbox."""
     state_key = f"zeeman_visible_columns_{label}"
@@ -1202,16 +1226,7 @@ def _rf_resonances_in_sweep(result, label):
     return selected
 
 
-def _add_rf_resonance_markers(axis, result, label):
-    resonances = _rf_resonances_in_sweep(result, label)
-    for _, resonance in resonances.iterrows():
-        axis.axvline(float(resonance["resonance_Hz"]),
-                     color={"Fa": "C0", "Fb": "C1"}[resonance["manifold"]],
-                     linewidth=0.8, alpha=0.28)
-
-
 def _render_shared_rf_controls(label):
-    _compact_title(f"Alkali {label} field response")
     axis_col, lower_col, upper_col = st.columns(3, gap="xsmall")
     with axis_col:
         key = f"rf_axis_{label}"
@@ -1238,40 +1253,12 @@ def _render_shared_rf_controls(label):
             f"These RF-{label} settings are shared by the atomic-moment and Probe-{label} plots."
         )
     )
-    _render_rf_transition_section(label)
-
-
-@st.fragment
-def _render_rf_transition_section(label):
-    _begin_result_fragment()
-    section = st.expander("Zeeman transitions in RF sweep", expanded=False,
-                          key=f"acc_rf_transitions_open_{label}", on_change="rerun")
-    if not section.open:
-        return
-    with section:
-        if not _physics_view_ready():
-            return
-        result = _equilibrium_result()[label]
-        resonances = _rf_resonances_in_sweep(result, label)
-        if resonances.empty:
-            st.caption("No finite adjacent-transition frequencies lie inside this sweep.")
-        else:
-            st.dataframe(
-                resonances[["manifold", "Transition", "nu_m", "resonance_Hz",
-                            "population_difference", "linewidth_Hz"]].rename(columns={
-                    "manifold": "Manifold", "nu_m": "Signed νm (Hz)",
-                    "resonance_Hz": "|νm| (Hz)", "population_difference": "D_m",
-                    "linewidth_Hz": "Local Γ/(2π) (Hz)",
-                }), hide_index=True, width="stretch",
-            )
-            st.caption("Fa markers are blue; Fb markers are orange. Coupled resonance peaks can shift from these bare transition frequencies.")
 
 
 def _render_rf(result, label):
     rf_axis = result["rf_axis"]
     observable = result["rf_observable"]
     symbol = rf_observable_display_label(observable, rf_axis)
-    observable_math = "Q_{" + symbol.removeprefix("Q_") + "}" if observable == "Q_ij" else symbol
     choice = st.session_state[f"rf_manifold_{label}"]
     selected_manifolds = ("Fa", "Fb") if choice == "Both" else (choice,)
     flip_x = bool(st.session_state[f"rf_add_pi_in_phase_{label}"])
@@ -1330,20 +1317,27 @@ frequencies; coupling can move the response peaks away from those markers.
     control_col, plot_col = st.columns([0.23, 0.77], gap="small")
     with control_col:
         st.caption(accent_caption(f"RF-{label} drives Fa and Fb; the other RF drive is zero."))
-        key = f"rf_manifold_{label}"
-        st.selectbox(
-            "Hyperfine manifold", ["Fa", "Fb", "Both"],
-            key=_prime_result_widget(key), on_change=_store_result_widget_value, args=(key,),
-            format_func=lambda value: (
-                "Fa + Fb (overlay)" if value == "Both"
-                else f"{value} (F={result['rf_manifolds'][value]:g})"
-            ),
+        manifold_label_col, manifold_checks_col = st.columns(
+            [0.44, 0.56], gap="xsmall", vertical_alignment="center"
         )
+        with manifold_label_col:
+            st.markdown("Hyperfine manifold:")
+        with manifold_checks_col:
+            for manifold, checkbox_col in zip(("Fa", "Fb"), st.columns(2, gap="xxsmall")):
+                with checkbox_col:
+                    checkbox_key = f"_result_widget_rf_manifold_{label}_{manifold}"
+                    st.session_state[checkbox_key] = choice in ("Both", manifold)
+                    st.checkbox(
+                        f"F={result['rf_manifolds'][manifold]:g}",
+                        key=checkbox_key,
+                        on_change=_store_rf_manifold_checkboxes,
+                        args=(label, manifold),
+                    )
         key = f"rf_observable_{label}"
-        st.selectbox(
-            "Observable", ["Fx", "Fy", "Fz", "Q_ij"],
-            key=_prime_result_widget(key), on_change=_store_result_widget_value, args=(key,),
+        _result_selectbox_row(
+            "Observable:", ["Fx", "Fy", "Fz", "Q_ij"], key,
             format_func=lambda value: rf_observable_display_label(value, rf_axis),
+            proportions=(0.38, 0.62),
         )
         key = f"rf_show_amplitude_{label}"
         st.checkbox("Amplitude", key=_prime_result_widget(key),
@@ -1384,27 +1378,22 @@ frequencies; coupling can move the response peaks away from those markers.
             if not curves:
                 st.info("Select at least one RF curve.")
                 return
-            fig, axis = plt.subplots(figsize=(8.6, 4.2))
+            plot_curves = []
             for manifold in selected_manifolds:
                 for index, caption, linestyle in curves:
-                    axis.plot(result["rf_frequencies_hz"], plotted[manifold][index],
-                              color={"Fa": "C0", "Fb": "C1"}[manifold], linestyle=linestyle,
-                              label=f"{manifold} (F={result['rf_manifolds'][manifold]:g}) {caption}")
-            _add_rf_resonance_markers(axis, result, label)
-            axis.axhline(0.0, linewidth=0.8, alpha=0.45)
-            axis.set_xlabel(f"RF-{label} frequency (Hz)")
-            prefactor = (r"n\," if density is not None else "")
-            prefactor += (r"\Gamma_{\mathrm{ref}}\," if gamma is not None else "")
-            axis.set_ylabel(
-                rf"${prefactor}d\langle {observable_math}\rangle/d\Omega_a$"
-                + f" ({export['plotted_units'].iloc[0]})"
+                    plot_curves.append(dict(
+                        name=f"{manifold} (F={result['rf_manifolds'][manifold]:g}) {caption}",
+                        values=plotted[manifold][index],
+                        color={"Fa": "#1f77b4", "Fb": "#ff7f0e"}[manifold],
+                        linestyle=linestyle,
+                    ))
+            prefactor = ("n " if density is not None else "")
+            prefactor += ("Γref " if gamma is not None else "")
+            render_hover_response_plot(
+                result["rf_frequencies_hz"], plot_curves,
+                _rf_resonances_in_sweep(result, label), label=label,
+                y_title=f"{prefactor}d⟨{symbol}⟩/dΩa ({export['plotted_units'].iloc[0]})",
             )
-            axis.grid(True, alpha=0.25)
-            axis.legend(frameon=False)
-            style_matplotlib_axis_text(axis)
-            fig.tight_layout()
-            st.pyplot(fig, width="stretch")
-            plt.close(fig)
 
 
 def _render_probe_response(result, label):
@@ -1417,6 +1406,7 @@ def _render_probe_response(result, label):
         "transmission": "Fractional transmission",
     }
     signal = st.session_state[f"probe_signal_{label}"]
+    plot_scale = 1000.0 if signal in ("rotation", "ellipticity") else 1.0
     physical_pump = (
         result["probe_info"].get("mode") == "uniform-state physical pump"
     )
@@ -1458,7 +1448,7 @@ def _render_probe_response(result, label):
     )
     export["selected_component"] = response_key
     for field, values in zip(("amplitude", "in_phase", "quadrature"), plotted_total):
-        export[f"selected_{field}_plotted_per_nT"] = values
+        export[f"selected_{field}_plotted_per_nT"] = values * plot_scale
     export["readout_mode"] = (
         "uniform-state physical pump" if physical_pump else "weak probe"
     )
@@ -1527,38 +1517,34 @@ Stokes vector. X, Y, and amplitude use the same RF phase convention and the
 same RF-axis/frequency sweep as the atomic-moment plot above. Responses are
 reported per RF magnetic-field amplitude using
 $d\Omega_{\mathrm{rf}}/dB_{\mathrm{rf}}=2\pi\nu_L(1\,\mathrm{nT})$.
+The plot and CSV report rotation and ellipticity in mrad/nT.
 """
                 )
 
     control_col, plot_col = st.columns([0.23, 0.77], gap="small")
     with control_col:
         key = f"probe_manifold_{label}"
-        st.selectbox(
-            "Detected manifold", ["Total", "Fa", "Fb"],
-            key=_prime_result_widget(key), on_change=_store_result_widget_value, args=(key,),
-            format_func=lambda value: "Total (Fa + Fb)" if value == "Total"
+        _result_selectbox_row(
+            "Detected manifold:", ["Total", "Fa", "Fb"], key,
+            format_func=lambda value: "Total" if value == "Total"
             else f"{value} (F={result['rf_manifolds'][value]:g})",
+            proportions=(0.44, 0.56),
         )
         if manifold_choice == "Total":
             key = f"probe_show_manifold_decomposition_{label}"
             st.checkbox("Show manifold decomposition", key=_prime_result_widget(key),
                         on_change=_store_result_widget_value, args=(key,))
         key = f"probe_signal_{label}"
-        st.selectbox(
-            "Probe signal",
-            list(signal_labels),
-            key=_prime_result_widget(key),
-            on_change=_store_result_widget_value,
-            args=(key,),
-            format_func=signal_labels.get,
+        _result_selectbox_row(
+            "Probe signal:", list(signal_labels), key,
+            format_func=signal_labels.get, proportions=(0.40, 0.60),
         )
         key = f"probe_response_component_{label}"
-        st.selectbox(
-            "Atomic response",
-            ["Orientation induced", "Alignment induced", "Total"],
-            key=_prime_result_widget(key),
-            on_change=_store_result_widget_value,
-            args=(key,),
+        _result_selectbox_row(
+            "multipole contribution:",
+            ["Orientation induced", "Alignment induced", "Total"], key,
+            format_func=lambda value: value.replace(" induced", ""),
+            proportions=(0.53, 0.47),
         )
         if response_choice == "Total":
             key = f"probe_show_decomposition_{label}"
@@ -1629,20 +1615,17 @@ $d\Omega_{\mathrm{rf}}/dB_{\mathrm{rf}}=2\pi\nu_L(1\,\mathrm{nT})$.
         if not selected:
             st.info("Select at least one probe curve.")
             return
-        fig, axis = plt.subplots(figsize=(8.6, 4.2))
-        legend_entries = {"Total": [], "Orientation": [], "Alignment": []}
+        plot_curves = []
         for index, component_label, linestyle in selected:
-            line, = axis.plot(
-                result["rf_frequencies_hz"], plotted_total[index],
-                color="black", linestyle=linestyle,
-                label=f"{manifold_label} {response_choice} {component_label}",
-            )
-            legend_entries["Total"].append((line, component_label))
+            plot_curves.append(dict(
+                name=f"{manifold_label} {response_choice.replace(' induced', '')} {component_label}",
+                values=plotted_total[index] * plot_scale,
+                color="#000000", linestyle=linestyle,
+            ))
         if (
             response_choice == "Total"
             and st.session_state[f"probe_show_decomposition_{label}"]
         ):
-            colors = {"orientation": "C2", "alignment": "C4"}
             for rank in ("orientation", "alignment"):
                 rank_result = response[rank][signal]
                 plotted_rank = prepare_weak_rf_plot_values(
@@ -1654,12 +1637,12 @@ $d\Omega_{\mathrm{rf}}/dB_{\mathrm{rf}}=2\pi\nu_L(1\,\mathrm{nT})$.
                     values * rf_rabi_rad_s_per_nT for values in plotted_rank
                 )
                 for index, component_label, linestyle in selected:
-                    line, = axis.plot(
-                        result["rf_frequencies_hz"], plotted_rank[index],
-                        color=colors[rank], linestyle=linestyle, alpha=0.75,
-                        label=f"{rank.title()} {component_label}",
-                    )
-                    legend_entries[rank.title()].append((line, component_label))
+                    plot_curves.append(dict(
+                        name=f"{rank.title()} {component_label}",
+                        values=plotted_rank[index] * plot_scale,
+                        color={"orientation": "#2ca02c", "alignment": "#9467bd"}[rank],
+                        linestyle=linestyle, alpha=0.75,
+                    ))
         show_manifolds = (
             manifold_choice == "Total"
             and st.session_state[f"probe_show_manifold_decomposition_{label}"]
@@ -1672,31 +1655,25 @@ $d\Omega_{\mathrm{rf}}/dB_{\mathrm{rf}}=2\pi\nu_L(1\,\mathrm{nT})$.
                     flip_in_phase=add_pi_x, flip_quadrature=add_pi_y,
                 )
                 for index, component_label, linestyle in selected:
-                    axis.plot(result["rf_frequencies_hz"], projected[index] * rf_rabi_rad_s_per_nT,
-                              color={"Fa": "C0", "Fb": "C1"}[manifold],
-                              linestyle=linestyle, alpha=0.8,
-                              label=f"{manifold} {component_label}")
-        _add_rf_resonance_markers(axis, result, label)
-        axis.axhline(0.0, linewidth=0.8, alpha=0.45)
-        axis.set_xlabel(f"RF-{label} frequency (Hz)")
+                    plot_curves.append(dict(
+                        name=f"{manifold} {component_label}",
+                        values=projected[index] * rf_rabi_rad_s_per_nT * plot_scale,
+                        color={"Fa": "#1f77b4", "Fb": "#ff7f0e"}[manifold],
+                        linestyle=linestyle, alpha=0.8,
+                    ))
         signal_axis_labels = {
-            "rotation": rf"$d\psi/dB_{{\mathrm{{rf}}}}$ (rad/nT)",
-            "ellipticity": rf"$d\chi/dB_{{\mathrm{{rf}}}}$ (rad/nT)",
-            "s1": rf"$ds_1/dB_{{\mathrm{{rf}}}}$ (nT$^{{-1}}$)",
-            "s2": rf"$ds_2/dB_{{\mathrm{{rf}}}}$ (nT$^{{-1}}$)",
-            "s3": rf"$ds_3/dB_{{\mathrm{{rf}}}}$ (nT$^{{-1}}$)",
-            "transmission": rf"$dT/dB_{{\mathrm{{rf}}}}$ (nT$^{{-1}}$)",
+            "rotation": "dψ/dB_rf (mrad/nT)",
+            "ellipticity": "dχ/dB_rf (mrad/nT)",
+            "s1": "ds₁/dB_rf (nT⁻¹)",
+            "s2": "ds₂/dB_rf (nT⁻¹)",
+            "s3": "ds₃/dB_rf (nT⁻¹)",
+            "transmission": "dT/dB_rf (nT⁻¹)",
         }
-        axis.set_ylabel(signal_axis_labels[signal])
-        axis.grid(True, alpha=0.25)
-        if response_choice == "Total" and all(legend_entries.values()) and not show_manifolds:
-            add_probe_decomposition_legend(axis, legend_entries)
-        else:
-            axis.legend(frameon=False)
-        style_matplotlib_axis_text(axis)
-        fig.tight_layout()
-        st.pyplot(fig, width="stretch")
-        plt.close(fig)
+        render_hover_response_plot(
+            result["rf_frequencies_hz"], plot_curves,
+            _rf_resonances_in_sweep(result, label), label=label,
+            y_title=signal_axis_labels[signal],
+        )
 
 
 def _matrix_dataframe(matrix, result, prefix=""):
@@ -1707,7 +1684,7 @@ def _matrix_dataframe(matrix, result, prefix=""):
 @st.fragment
 def _render_zeeman_section(label, atom_name):
     _begin_result_fragment()
-    section = st.expander(f"{atom_name} ground-state Zeeman properties and populations", expanded=True,
+    section = st.expander("Zeeman properties and populations", expanded=True,
                           key=f"acc_zeeman_open_{label}", on_change="rerun")
     if not section.open:
         return
@@ -1798,7 +1775,7 @@ $G_m$ and $\Gamma_m$ are the sums of all displayed population-loss and adjacent-
 
 
 def _render_rate_matrices(result, label):
-    section = st.expander(f"Alkali {label} rate matrices", expanded=False,
+    section = st.expander("Rate matrices", expanded=False,
                           key=f"acc_rate_matrices_open_{label}", on_change="rerun")
     if not section.open:
         return
@@ -1851,11 +1828,11 @@ def _render_angular_probability_content(label):
             st.info("The weak RF coherence response is unavailable for these field and light-shift conditions.")
             return
         frequency_key = f"acc_surface_frequency_hz_{label}"
-        st.session_state.setdefault(frequency_key, max(
-            1.0, abs(upper_larmor_frequency_from_field_nT(
-                result["atom_name"], result["field_parallel_nT"]
-            ))
-        ))
+        if st.session_state.get(frequency_key) is None:
+            st.session_state[frequency_key] = max(
+                1.0, abs(upper_larmor_frequency_from_field_nT(
+                    result["atom_name"], result["field_parallel_nT"]
+                )))
         st.session_state.setdefault(f"acc_surface_amplitude_nT_{label}", 0.1)
         phase_key = f"acc_surface_phase_deg_{label}"
         playing_key = f"acc_surface_playing_{label}"
@@ -1870,33 +1847,28 @@ def _render_angular_probability_content(label):
         selected_F_key = f"acc_surface_manifold_F_{label}"
         if st.session_state.get(selected_F_key) not in manifolds:
             st.session_state[selected_F_key] = manifolds[0]
-        manifold_col, frequency_col, amplitude_col, phase_col, playback_col, actions_col = st.columns(
-            [0.9, 1, 1, 1, 0.6, 1], gap="xsmall", vertical_alignment="bottom"
+        selected_F = st.session_state[selected_F_key]
+        manifold_population = sum(
+            float(result["population"][index])
+            for index, state in enumerate(result["ground_states"])
+            if np.isclose(float(state["F"]), selected_F)
         )
-        with manifold_col:
-            selected_F = st.selectbox(
-                "Hyperfine manifold", manifolds, format_func=lambda F: f"F={F:g}",
-                key=selected_F_key,
-            )
-        with frequency_col:
-            frequency = st.number_input("RF frequency (Hz)", min_value=0.001,
-                                        key=frequency_key, format="%.3f")
-        with amplitude_col:
-            amplitude_nT = st.number_input("RF amplitude (nT)", min_value=0.0,
-                                           step=0.01, format="%.4f",
-                                           key=f"acc_surface_amplitude_nT_{label}")
-        with phase_col:
-            phase_deg = st.slider("RF phase (°)", 0, 360, step=10,
-                                  key=phase_key, on_change=_reset_surface_playback_origin,
-                                  args=(label,))
+        phase_deg = st.session_state[phase_key]
+        playback_col, label_col, actions_col = st.columns(
+            [1, 1, 1], gap="small", vertical_alignment="center"
+        )
         with playback_col:
             playing = st.session_state[playing_key]
             if st.button("Stop" if playing else "Start",
-                         key=f"acc_surface_play_toggle_{label}", width="stretch",
+                         key=f"acc_surface_play_toggle_{label}", width=90,
                          help="Freeze the current phase" if playing else "Play one RF cycle repeatedly"):
                 st.session_state[playing_key] = not playing
                 if not playing:
                     _reset_surface_playback_origin(label)
+        with label_col:
+            with st.container(horizontal=True, horizontal_alignment="center"):
+                st.markdown(f"**F={selected_F:g}**  ($P_F$={manifold_population:.3g})",
+                            width="content")
         local_frame = {
             "z": "(x, y, z)", "x": "(y, z, x)", "y": "(z, x, y)",
         }[result["q_axis"]]
@@ -1904,23 +1876,53 @@ def _render_angular_probability_content(label):
             actions = st.container(horizontal=True, horizontal_alignment="right", wrap=False)
         with actions:
             with st.popover("❓"):
-                st.markdown(
-                    "Drag the surface to change its 3D viewing angle; scroll over it to zoom. "
-                    "Start loops through one RF cycle in four seconds; Stop freezes the phase. "
-                    "Playback speed is independent of the physical RF frequency. "
-                    "The colors follow the conditional angular probability, scaled separately "
-                    "for each hyperfine manifold. The CSV contains the selected F manifold."
-                )
+                st.markdown(r"""
+**Physics.** For the selected hyperfine manifold $F$, define
+$Q_F(\theta,\varphi,t)$ as $(2F+1)/(4\pi)$ times
+$\langle F,F(\theta,\varphi)|\rho(t)|F,F(\theta,\varphi)\rangle$.
+Here $\rho(t)$ is the atomic density matrix at that phase, and
+$|F,F(\theta,\varphi)\rangle$ has the maximum spin projection $F$ along
+direction $(\theta,\varphi)$. Thus $Q_F$ is the coherent-state angular
+probability density. Integrating $Q_F$ over all directions gives the manifold
+population $P_F$. Distance from the
+origin is $4\pi Q_F/P_F$, so an isotropic manifold appears as a unit sphere.
+Amber color follows this relative probability; lighting and mesh lines show
+its shape. At each phase, the app adds the first-order RF coherence response
+$\chi_\omega$ to the steady-state density matrix $\rho_0$, with
+$\omega=2\pi f_{\rm RF}$. RF-induced population changes are second order.
+""")
                 st.caption(accent_caption(
-                    "Radius = 4πQ_F/P_F (one for an isotropic manifold); color follows radius. "
-                    "The coherent-state probability density Q_F (sr⁻¹) integrates to P_F over solid angle. "
-                    f"Phase {phase_deg}° corresponds to t/T={phase_deg / 360.0:.3f}. "
-                    "The surface is the first-order, periodically driven steady state; "
-                    "RF-induced population changes are second order. "
-                    f"Local axes (x′, y′, z′) = {local_frame} in laboratory coordinates. "
-                    "Drag to rotate the surface; playback shows one RF cycle in four seconds."
+                    rf"Current RF phase: ${phase_deg}^\circ$ "
+                    f"($t/T={phase_deg / 360.0:.3f}$). "
+                    f"Local axes $(x',y',z')={local_frame}$ in laboratory coordinates."
                 ))
-        _, surface_col, _ = st.columns([3, 2, 3], gap="small")
+                st.markdown(r"""
+**Mouse gestures.** Drag to rotate, Shift+drag to roll, Ctrl+drag or middle-drag
+to pan, and scroll to zoom. Double-click the plot to center the current shape
+without changing its rotation or zoom. Each labeled axis begins where it exits
+the surface.
+
+**Playback and saving.** Start loops through one RF cycle in four seconds;
+Stop freezes the phase. Playback speed is independent of $f_{\rm RF}$. Save as
+offers a self-contained interactive HTML file and a one-cycle GIF from the current phase and
+viewing angle, zoom, and pan.
+""")
+        controls_col, surface_col = st.columns([2, 8], gap="small", vertical_alignment="top")
+        controls_key = f"acc_surface_controls_{label}"
+        with controls_col:
+            with st.container(width="stretch", key=controls_key):
+                selected_F = st.selectbox(
+                    "Hyperfine manifold", manifolds, format_func=lambda F: f"F={F:g}",
+                    key=selected_F_key,
+                )
+                frequency = st.number_input("RF frequency (Hz)", min_value=0.001,
+                                            key=frequency_key, format="%.3f")
+                amplitude_nT = st.number_input("RF amplitude (nT)", min_value=0.0,
+                                               step=0.01, format="%.4f",
+                                               key=f"acc_surface_amplitude_nT_{label}")
+                phase_deg = st.slider("RF phase (°)", 0, 360, step=10,
+                                      key=phase_key, on_change=_reset_surface_playback_origin,
+                                      args=(label,))
         context = contexts_cached(equilibrium, common).get(label)
         if context is None:
             st.info("The weak RF coherence response is unavailable for these conditions.")
@@ -1937,21 +1939,53 @@ def _render_angular_probability_content(label):
             st.warning("This RF amplitude exceeds the physical range of the first-order response. Reduce it to view the probability surface.")
             return
         with surface_col:
-            surface_data = render_angular_probability_surfaces(
-                result, density, selected_F, key_prefix=f"acc_surface_{label}"
+            _, _, camera_view = render_angular_probability_surfaces(
+                result, density, selected_F, key_prefix=f"acc_surface_{label}",
+                controls_key=controls_key,
             )
-        surface_data.insert(0, "RF_frequency_Hz", frequency)
-        surface_data.insert(1, "RF_amplitude_nT", amplitude_nT)
-        surface_data.insert(2, "RF_phase_deg", phase_deg)
-        surface_data.insert(3, "quantization_axis", result["q_axis"])
         with actions:
-            st.download_button(
-                ":material/download:", dataframe_to_csv_bytes(surface_data),
-                file_name=f"{condition_save_name}_alkali-{label}_F{selected_F:g}_angular-probability.csv",
-                mime="text/csv; charset=utf-8", on_click="ignore",
-                key=f"download_angular_probability_{label}",
-                help="Download angular probability surface CSV", width=40,
+            save_as = st.popover(
+                "Save as", icon=":material/save_as:",
+                key=f"acc_surface_save_as_{label}", on_change="rerun",
             )
+            snapshot_key = f"_acc_surface_export_snapshot_{label}"
+            if save_as.open:
+                with save_as:
+                    if snapshot_key not in st.session_state:
+                        with st.spinner("Preparing AMPS files..."):
+                            try:
+                                html_data = angular_probability_html(
+                                    result, selected_F, phasor, amplitude_nT, omega_per_nT,
+                                    camera=camera_view, phase_deg=phase_deg,
+                                )
+                                gif_data = angular_probability_gif(
+                                    result, selected_F, phasor, amplitude_nT, omega_per_nT,
+                                    camera=camera_view, phase_deg=phase_deg,
+                                )
+                                st.session_state[snapshot_key] = (html_data, gif_data)
+                            except ValueError as exc:
+                                st.session_state[snapshot_key] = str(exc)
+                    snapshot = st.session_state.get(snapshot_key)
+                    if isinstance(snapshot, str):
+                        st.error(snapshot)
+                    elif snapshot is not None:
+                        html_data, gif_data = snapshot
+                        stem = f"{condition_save_name}_alkali-{label}_F{selected_F:g}_angular-probability"
+                        st.download_button(
+                            "Self-contained html", data=html_data,
+                            file_name=f"{stem}.html", mime="text/html",
+                            on_click="ignore", key=f"download_angular_probability_html_{label}",
+                            help="Save an interactive, offline HTML file with one RF cycle",
+                        )
+                        st.download_button(
+                            "GIF animation (1 cycle)", data=gif_data,
+                            file_name=f"{stem}_1-cycle.gif", mime="image/gif",
+                            on_click="ignore", key=f"download_angular_probability_gif_{label}",
+                            help="Save one RF cycle from the current phase and view",
+                        )
+                        st.caption("Files capture the phase and view when Save as opens.")
+            else:
+                st.session_state.pop(snapshot_key, None)
 
 
 def _reset_surface_playback_origin(label):
@@ -1964,7 +1998,7 @@ def _reset_surface_playback_origin(label):
 @st.fragment
 def _render_atomic_section(label, atom_name):
     _begin_result_fragment()
-    section = st.expander(f"{atom_name} atomic response", expanded=True,
+    section = st.expander("Atomic response", expanded=False,
                           key=f"acc_atomic_open_{label}", on_change="rerun")
     if section.open:
         with section:
@@ -1977,7 +2011,7 @@ def _render_atomic_section(label, atom_name):
 @st.fragment
 def _render_optical_section(label, atom_name):
     _begin_result_fragment()
-    section = st.expander(f"{atom_name} optical response", expanded=True,
+    section = st.expander("Optical response", expanded=True,
                           key=f"acc_optical_open_{label}", on_change="rerun")
     if section.open:
         with section:
@@ -2024,10 +2058,14 @@ def _render_species_result(label):
             f"Alkali {label} upper-manifold Larmor frequency: {larmor_hz:.6g} Hz."
         ))
     _render_zeeman_section(label, atom_name)
-    _render_shared_rf_controls(label)
-    _render_angular_probability_section(label)
-    _render_atomic_section(label, atom_name)
-    _render_optical_section(label, atom_name)
+    response = st.expander("Field response", expanded=True,
+                           key=f"acc_field_response_open_{label}", on_change="rerun")
+    if response.open:
+        with response:
+            _render_shared_rf_controls(label)
+            _render_angular_probability_section(label)
+            _render_atomic_section(label, atom_name)
+            _render_optical_section(label, atom_name)
     _render_transition_section(label, atom_name)
 
 

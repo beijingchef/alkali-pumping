@@ -19,7 +19,7 @@ class TimeEvolutionConditionTests(unittest.TestCase):
         settings.update(probe_duration_s=35., t2_s=61.)
         self.assertEqual(parse_settings_payload(build_settings_payload(settings)), settings)
         payload = build_settings_payload(DEFAULTS)
-        self.assertEqual(payload["version"], "2.12")
+        self.assertEqual(payload["version"], "2.13")
         self.assertTrue(payload["settings"]["probe_weak_A"])
         self.assertEqual(payload["settings"]["probe_intensity_A"], 1.0)
         self.assertNotIn("q_axis_A", payload["settings"])
@@ -138,6 +138,24 @@ class TimeEvolutionConditionTests(unittest.TestCase):
         old['version'] = '2.6'
         with self.assertRaisesRegex(ValueError, 'version'):
             parse_settings_payload(old)
+
+    def test_population_snapshot_round_trip_and_previous_file_migration(self):
+        settings = dict(DEFAULTS, probe_scan_population_snapshot_A="End of pump")
+        payload = build_settings_payload(settings)
+        self.assertEqual(parse_settings_payload(payload), settings)
+        previous = build_settings_payload(DEFAULTS)
+        previous["version"] = "2.12"
+        del previous["settings"]["probe_scan_population_snapshot_A"]
+        del previous["settings"]["probe_scan_population_snapshot_B"]
+        restored = parse_settings_payload(previous)
+        self.assertEqual(restored["probe_scan_population_snapshot_A"], "Steady state")
+        self.assertEqual(restored["probe_scan_population_snapshot_B"], "Steady state")
+        current = build_settings_payload(DEFAULTS)
+        del current["settings"]["probe_scan_population_snapshot_A"]
+        with self.assertRaisesRegex(ValueError, "probe_scan_population_snapshot_A"):
+            parse_settings_payload(current)
+        with self.assertRaisesRegex(ValueError, "probe_scan_population_snapshot_A"):
+            build_settings_payload(dict(DEFAULTS, probe_scan_population_snapshot_A="invalid"))
 
 
 if __name__ == "__main__":

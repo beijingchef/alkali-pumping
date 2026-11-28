@@ -1,3 +1,5 @@
+import json
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -6,6 +8,20 @@ from alkali_pumping_app.version import CONDITION_SCHEMA_VERSION
 
 
 class ConditionFileTests(unittest.TestCase):
+    def test_open_uses_file_name_for_visible_setting_name_without_success_message(self):
+        payload = conditions.build_condition_payload(conditions.DEFAULT_STARTUP_CONDITION)
+        uploaded = SimpleNamespace(
+            name="new-measurement.json",
+            getvalue=lambda: json.dumps(payload).encode("utf-8"),
+        )
+        state = {"condition_file_uploader": uploaded}
+        with patch.object(conditions.st, "session_state", state):
+            conditions.load_condition_callback()
+        self.assertEqual(state["condition_name"], "new-measurement")
+        self.assertEqual(state["_condition_save_name"], "new-measurement")
+        self.assertNotIn("_condition_load_message", state)
+        self.assertNotIn("_condition_load_error", state)
+
     def test_manifold_settings_round_trip_independently(self):
         values = dict(conditions.DEFAULT_STARTUP_CONDITION)
         values.update(rf_manifold_A="Fb", rf_manifold_B="Both",
@@ -40,20 +56,60 @@ class ConditionFileTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "static_field_nT"):
                 conditions.apply_loaded_condition_dict(payload)
 
-    def test_condition_schema_is_v616(self):
-        self.assertEqual(CONDITION_SCHEMA_VERSION, "6.16")
-        self.assertEqual(conditions.CONDITION_SCHEMA_VERSION, "6.16")
+    def test_condition_schema_is_v617(self):
+        self.assertEqual(CONDITION_SCHEMA_VERSION, "6.17")
+        self.assertEqual(conditions.CONDITION_SCHEMA_VERSION, "6.17")
 
     def test_payload_has_current_shape(self):
         payload = conditions.build_condition_payload(conditions.DEFAULT_STARTUP_CONDITION)
         self.assertEqual(payload["app"], "alkali_pumping")
         self.assertEqual(payload["format"], "alkali_pumping_conditions")
-        self.assertEqual(payload["version"], "6.16")
+        self.assertEqual(payload["version"], "6.17")
         self.assertEqual(set(payload["conditions"]), set(conditions.CONDITION_KEYS))
+        self.assertEqual(set(payload["main_panel"]), set(conditions.MAIN_PANEL_DEFAULTS))
         self.assertNotIn("include_spin_exchange", payload["conditions"])
         self.assertNotIn("show_allowed_only", payload["conditions"])
         self.assertNotIn("show_rate_matrices", payload["conditions"])
         self.assertNotIn("acc_auto_update", payload["conditions"])
+
+    def test_main_panel_settings_and_cameras_round_trip(self):
+        main = dict(conditions.MAIN_PANEL_DEFAULTS)
+        main.update(zeeman_visible_columns_A=list(conditions.ZEEMAN_OPTIONAL_COLUMN_KEYS[:2]),
+                    acc_surface_manifold_F_A=2.0,
+                    acc_surface_frequency_hz_A=23.5,
+                    acc_surface_amplitude_nT_A=0.25,
+                    acc_surface_phase_deg_A=120,
+                    surface_cameras_A={"2": {"orientation": [0.5, 0.5, 0.5, 0.5],
+                                               "zoom": 1.4, "panX": 12, "panY": -8}})
+        payload = conditions.build_condition_payload(conditions.DEFAULT_STARTUP_CONDITION, main)
+        state = {}
+        with patch.object(conditions.st, "session_state", state):
+            conditions.apply_loaded_condition_dict(payload)
+            self.assertEqual(conditions.current_main_panel_values(), payload["main_panel"])
+        self.assertEqual(state["acc_surface_A_2"]["camera"]["panX"], 12)
+
+    def test_previous_condition_file_initializes_new_panel_fields(self):
+        payload = conditions.build_condition_payload(conditions.DEFAULT_STARTUP_CONDITION)
+        payload["version"] = "6.16"
+        del payload["main_panel"]
+        state = {"acc_surface_phase_deg_A": 250, "acc_surface_A_2": {"camera": {}}}
+        with patch.object(conditions.st, "session_state", state):
+            conditions.apply_loaded_condition_dict(payload)
+        self.assertEqual(state["acc_surface_phase_deg_A"], 0)
+        self.assertNotIn("acc_surface_A_2", state)
+        self.assertEqual(state["atom_A_name"], "Rb87")
+
+    def test_main_panel_missing_and_invalid_fields_do_not_partially_load(self):
+        payload = conditions.build_condition_payload(conditions.DEFAULT_STARTUP_CONDITION)
+        for change in (lambda panel: panel.pop("acc_surface_phase_deg_A"),
+                       lambda panel: panel.update(acc_surface_amplitude_nT_A=-1)):
+            invalid = dict(payload, main_panel=dict(payload["main_panel"]))
+            change(invalid["main_panel"])
+            state = {"condition_name": "unchanged"}
+            with patch.object(conditions.st, "session_state", state):
+                with self.assertRaises(ValueError):
+                    conditions.apply_loaded_condition_dict(invalid)
+            self.assertEqual(state, {"condition_name": "unchanged"})
 
     def test_default_atoms_and_pump_intensities(self):
         defaults = conditions.DEFAULT_STARTUP_CONDITION
@@ -96,7 +152,7 @@ class ConditionFileTests(unittest.TestCase):
         }
         with patch.object(conditions.st, "session_state", {}):
             with self.assertRaisesRegex(
-                ValueError, "expected 6.16"
+                ValueError, "expected 6.17"
             ):
                 conditions.apply_loaded_condition_dict(payload)
 
@@ -119,7 +175,7 @@ class ConditionFileTests(unittest.TestCase):
         payload["conditions"]["show_rate_matrices"] = True
         state = {"condition_name": "unchanged", "acc_auto_update": False}
         with patch.object(conditions.st, "session_state", state):
-            with self.assertRaisesRegex(ValueError, "expected 6.16"):
+            with self.assertRaisesRegex(ValueError, "expected 6.17"):
                 conditions.apply_loaded_condition_dict(payload)
         self.assertEqual(state, {"condition_name": "unchanged", "acc_auto_update": False})
 

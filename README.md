@@ -1,4 +1,4 @@
-# Alkali Pumping v6.21.15
+# Alkali Pumping v6.21.35
 
 This Streamlit application models optical pumping, electron randomization,
 uniform ground-state relaxation, self spin exchange, and unlike-alkali spin
@@ -21,12 +21,30 @@ five workflows:
   amplitude, and phase controls are independent per species and do not change
   the saved physical conditions.
   Start/Stop loops through one RF cycle in four seconds and freezes the current
-  phase when stopped. Drag the 3D surface to rotate its view, or scroll to
-  zoom. The first row starts with the F selector and ends with the adjacent,
-  right-aligned help and CSV buttons. The help popover explains the surface and phase, and the
-  selected manifold's samples are exported. A light
-  blue-to-yellow gradient and
-  subtle mesh lines aid depth perception without changing probability values.
+  phase when stopped. Drag the 3D surface to rotate freely about any axis,
+  including roll. Ctrl+drag or middle-drag
+  to pan, and scroll to zoom. Double-click the plot to recenter the current
+  shape while retaining its rotation and zoom. The first row places Start/Stop at the left, F and its manifold
+  population at the center, and adjacent help and Save as buttons
+  at the right. The F selector, RF frequency, amplitude, and phase controls
+  occupy the left column of a 2:8 split beside the canvas. The canvas is square and centered
+  in its column, with a side matching the controls' height when space allows.
+  The larger plot has no
+  gesture caption beneath it; the help popover explains the controls and the
+  coherent-state probability calculation with readable math symbols. The plot draws labeled
+  laboratory x, y, and z axes that emerge from the surface and rotate with the
+  view. Their labels use a larger font for clarity. The help popover
+  explains the surface and phase. Save as offers a self-contained HTML file
+  with the selected manifold's interactive RF-cycle surface. It also
+  prepares a full-resolution GIF with one four-second RF cycle when Save as
+  opens, capturing the current phase and rotated, zoomed, and panned view.
+  The initial camera shows z upward and x/y down-left/down-right,
+  matching the supplied reference. Warm
+  amber-to-gold colors, directional lighting, and subtle mesh lines follow the
+  supplied reference without changing probability values. GIF shading uses
+  the same color stops, lighting, and per-frame scale as the live surface.
+  Hover near an atomic or optical RF-response curve to read its plotted RF
+  frequency and response value.
   Its Zeeman tables have per-species
   column selectors while retaining complete CSV exports. Rate matrices are a
   closed subsection at the end of each Zeeman section; the coupled A/B
@@ -333,9 +351,18 @@ streamlit run alkali_pumping.py
   model and common drive normalization. Optional atomic linewidth normalization
   applies one shared reference rate, selected at the largest population
   difference across both manifolds.
-- The ground-state Zeeman properties/populations, atomic response, and optical
-  response are three independently collapsible, default-open result sections.
-  The shared RF settings remain visible above the atomic-response section.
+- The Zeeman properties/populations section is default-open. `Field response`
+  groups RF conditions, the AMPS plot, and the atomic and optical response
+  sections. Atomic response starts closed; optical response starts open.
+  Rotation and ellipticity curves and their CSV exports use mrad/nT. Both response plots
+  show two significant digits on vertical ticks. Dragging the AMPS plot across its
+  height rotates pitch through a full 2π; Shift+drag rolls the view. Rotation
+  is unbounded on every axis.
+- The RF-sweep transition expander has been removed because its values are
+  available or derived from the Zeeman properties table. Atomic response uses
+  side-by-side F checkboxes, while its observable and the optical response
+  selectors appear beside their labels. Saved Fa/Fb/Both and multipole choices retain
+  their existing condition-file values.
 - The dual-alkali RF solver retains coherence feedback through self and cross
   spin exchange even though the other RF drive is zero.
 
@@ -343,11 +370,14 @@ Both analysis pages always list allowed hyperfine reference transitions;
 the former checkbox and saved `show_allowed_only` field have been removed.
 The selected reference defines detuning; calculations still include all
 relevant allowed transitions, including off-resonant contributions.
-ACC writes and loads condition schema **6.16**. Time evolution writes and
-loads its independent settings schema **2.12** and coherent-model identifier. Time evolution requires every
-current setting, rejects unknown fields, and enforces 0 ≤ t₁ ≤ t₂
-(with t₂ ≥ 0.001 s). It does not fill omitted fields. Older analysis condition
-formats are unsupported, as requested; no migration is performed.
+ACC writes condition schema **6.17**, including Zeeman column selection and
+AMPS manifold, RF inputs, phase, and camera views. It also loads v6.16 files,
+using defaults for the newly saved main-panel settings. Time evolution writes
+settings schema **2.13**, including its population snapshot selection, and
+loads v2.12 files with a steady-state snapshot default. Both formats require
+every field in the current version, reject unknown fields, and preserve stored
+values from supported older files. Time evolution enforces 0 ≤ t₁ ≤ t₂
+(with t₂ ≥ 0.001 s).
 New sessions show both atomic manifolds and default R_u,A/B to 1 s⁻¹.
 The complete pre-upgrade v6.9.9 working
 version is backed up in `../archive/alkali_pumping_v6.9.9/` with a SHA-256

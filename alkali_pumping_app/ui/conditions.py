@@ -1,11 +1,16 @@
 """Condition-file serialization and Streamlit session-state helpers."""
 
 import json
+import re
 from datetime import datetime
 from math import isfinite
+from pathlib import Path
 
 import streamlit as st
 from .magnetic_field import validate_field_conditions
+from .angular_camera import normalized_angular_camera
+from .page_state import register_persistent_page_settings
+from .tables import ZEEMAN_OPTIONAL_COLUMN_KEYS, ZEEMAN_DEFAULT_VISIBLE_COLUMN_KEYS
 
 from ..version import CONDITION_SCHEMA_VERSION, PHYSICS_MODEL_VERSION
 
@@ -233,6 +238,104 @@ DEFAULT_STARTUP_CONDITION = {
     "probe_add_pi_quadrature_B": False,
 }
 
+PREVIOUS_CONDITION_SCHEMA_VERSION = "6.16"
+MAIN_PANEL_DEFAULTS = {
+    **{f"zeeman_visible_columns_{label}": list(ZEEMAN_DEFAULT_VISIBLE_COLUMN_KEYS)
+       for label in ("A", "B")},
+    **{f"acc_surface_manifold_F_{label}": None for label in ("A", "B")},
+    **{f"acc_surface_frequency_hz_{label}": None for label in ("A", "B")},
+    **{f"acc_surface_amplitude_nT_{label}": 0.1 for label in ("A", "B")},
+    **{f"acc_surface_phase_deg_{label}": 0 for label in ("A", "B")},
+    **{f"surface_cameras_{label}": {} for label in ("A", "B")},
+}
+
+
+def _validated_main_panel(values, conditions):
+    if not isinstance(values, dict):
+        raise ValueError("The condition file needs a main_panel object.")
+    missing = [key for key in MAIN_PANEL_DEFAULTS if key not in values]
+    unknown = [key for key in values if key not in MAIN_PANEL_DEFAULTS]
+    if missing or unknown:
+        raise ValueError("Invalid main_panel fields: " + ", ".join(missing + unknown))
+    result = {}
+    for label in ("A", "B"):
+        visible_key = f"zeeman_visible_columns_{label}"
+        visible = values[visible_key]
+        if (not isinstance(visible, list) or any(not isinstance(key, str) for key in visible)
+                or len(visible) != len(set(visible))
+                or any(key not in ZEEMAN_OPTIONAL_COLUMN_KEYS for key in visible)):
+            raise ValueError(f"Invalid {visible_key} selection.")
+        result[visible_key] = list(visible)
+        f_key = f"acc_surface_manifold_F_{label}"
+        selected_f = values[f_key]
+        if selected_f is not None and (isinstance(selected_f, bool)
+                                       or not isinstance(selected_f, (int, float))
+                                       or not isfinite(selected_f) or selected_f < 0):
+            raise ValueError(f"Invalid {f_key}.")
+        result[f_key] = selected_f
+        frequency_key = f"acc_surface_frequency_hz_{label}"
+        frequency = values[frequency_key]
+        if frequency is not None and (isinstance(frequency, bool)
+                                      or not isinstance(frequency, (int, float))
+                                      or not isfinite(frequency) or frequency <= 0):
+            raise ValueError(f"Invalid {frequency_key}.")
+        result[frequency_key] = frequency
+        amplitude_key = f"acc_surface_amplitude_nT_{label}"
+        amplitude = values[amplitude_key]
+        if (isinstance(amplitude, bool) or not isinstance(amplitude, (int, float))
+                or not isfinite(amplitude) or amplitude < 0):
+            raise ValueError(f"Invalid {amplitude_key}.")
+        result[amplitude_key] = amplitude
+        phase_key = f"acc_surface_phase_deg_{label}"
+        phase = values[phase_key]
+        if type(phase) is not int or phase < 0 or phase > 360 or phase % 10:
+            raise ValueError(f"Invalid {phase_key}.")
+        result[phase_key] = phase
+        cameras_key = f"surface_cameras_{label}"
+        cameras = values[cameras_key]
+        if not isinstance(cameras, dict):
+            raise ValueError(f"Invalid {cameras_key}.")
+        result[cameras_key] = {}
+        for manifold, camera in cameras.items():
+            if not isinstance(manifold, str) or not re.fullmatch(r"\d+(?:\.5)?", manifold):
+                raise ValueError(f"Invalid camera manifold in {cameras_key}.")
+            if (not isinstance(camera, dict) or not isinstance(camera.get("orientation"), list)
+                    or len(camera["orientation"]) != 4):
+                raise ValueError(f"Invalid camera in {cameras_key}.")
+            try:
+                numbers = [*camera["orientation"], camera["zoom"], camera["panX"], camera["panY"]]
+                if "viewportHeight" in camera:
+                    numbers.append(camera["viewportHeight"])
+                if any(isinstance(value, bool) or not isinstance(value, (int, float))
+                       or not isfinite(value) for value in numbers):
+                    raise ValueError
+                if sum(value * value for value in camera["orientation"]) < 1e-24:
+                    raise ValueError
+                if not 0.5 <= camera["zoom"] <= 2.5:
+                    raise ValueError
+                if "viewportHeight" in camera and not 200 <= camera["viewportHeight"] <= 4000:
+                    raise ValueError
+            except (KeyError, ValueError, TypeError):
+                raise ValueError(f"Invalid camera in {cameras_key}.") from None
+            result[cameras_key][manifold] = normalized_angular_camera(camera)
+    return result
+
+
+def current_main_panel_values():
+    values = {key: st.session_state.get(key, default)
+              for key, default in MAIN_PANEL_DEFAULTS.items()}
+    for label in ("A", "B"):
+        cameras = {}
+        pattern = re.compile(rf"acc_surface_{label}_(\d+(?:\.5)?)$")
+        for key in st.session_state:
+            match = pattern.fullmatch(key)
+            if match:
+                state = st.session_state[key]
+                if isinstance(state, dict) and isinstance(state.get("camera"), dict):
+                    cameras[match.group(1)] = state["camera"]
+        values[f"surface_cameras_{label}"] = cameras
+    return values
+
 
 def clean_condition_name(value):
     name = str(value or "").strip()
@@ -248,10 +351,12 @@ def sync_condition_save_name():
     return save_name
 
 
-def build_condition_payload(values):
+def build_condition_payload(values, main_panel=None):
     conditions = {key: values.get(key) for key in CONDITION_KEYS}
     validate_field_conditions(conditions)
     conditions["condition_name"] = clean_condition_name(conditions.get("condition_name"))
+    if main_panel is None:
+        main_panel = MAIN_PANEL_DEFAULTS
     return {
         "app": "alkali_pumping",
         "format": "alkali_pumping_conditions",
@@ -259,6 +364,7 @@ def build_condition_payload(values):
         "physics_model": PHYSICS_MODEL_VERSION,
         "saved_at": datetime.now().isoformat(timespec="seconds"),
         "conditions": conditions,
+        "main_panel": _validated_main_panel(main_panel, conditions),
     }
 
 
@@ -272,7 +378,7 @@ def current_condition_values(condition_name=None):
 def prepare_condition_download():
     """Snapshot current ACC settings after pending widget callbacks finish."""
     name = sync_condition_save_name()
-    payload = build_condition_payload(current_condition_values(name))
+    payload = build_condition_payload(current_condition_values(name), current_main_panel_values())
     return json.dumps(payload, indent=2), f"{name}.json"
 
 
@@ -290,7 +396,7 @@ def normalize_rf_frequency_bounds(label="A", prefer="lower"):
     st.session_state[upper_key] = upper
 
 
-def apply_loaded_condition_dict(payload):
+def apply_loaded_condition_dict(payload, *, source_name=None):
     if not isinstance(payload, dict):
         raise ValueError("The loaded file is not a JSON object.")
     if payload.get("app") != "alkali_pumping":
@@ -302,9 +408,9 @@ def apply_loaded_condition_dict(payload):
         raise ValueError("The JSON file does not contain a conditions object.")
 
     version = payload.get("version")
-    if version != CONDITION_SCHEMA_VERSION:
+    if version not in (CONDITION_SCHEMA_VERSION, PREVIOUS_CONDITION_SCHEMA_VERSION):
         raise ValueError(
-            f"Unsupported condition-file version; expected {CONDITION_SCHEMA_VERSION}."
+            f"Unsupported condition-file version; expected {CONDITION_SCHEMA_VERSION} or {PREVIOUS_CONDITION_SCHEMA_VERSION}."
         )
     loaded_conditions = dict(conditions)
     missing = [key for key in CONDITION_KEYS if key not in loaded_conditions]
@@ -326,11 +432,33 @@ def apply_loaded_condition_dict(payload):
         if loaded_conditions[f"probe_manifold_{label}"] not in ("Total", "Fa", "Fb"):
             raise ValueError(f"Invalid probe manifold for Alkali {label}.")
 
-    loaded_name = clean_condition_name(loaded_conditions["condition_name"])
+    main_panel = (_validated_main_panel(payload.get("main_panel"), loaded_conditions)
+                  if version == CONDITION_SCHEMA_VERSION
+                  else _validated_main_panel(MAIN_PANEL_DEFAULTS, loaded_conditions))
+
+    loaded_name = clean_condition_name(
+        Path(source_name).name if source_name else loaded_conditions["condition_name"]
+    )
+    loaded_conditions["condition_name"] = loaded_name
     for key in CONDITION_KEYS:
         value = loaded_conditions.get(key)
         if value is not None:
             st.session_state[key] = value
+    for key, value in main_panel.items():
+        if not key.startswith("surface_cameras_"):
+            st.session_state[key] = value
+    for label in ("A", "B"):
+        pattern = re.compile(rf"acc_surface_{label}_\d+(?:\.5)?$")
+        for key in list(st.session_state):
+            if pattern.fullmatch(key):
+                del st.session_state[key]
+        for manifold, camera in main_panel[f"surface_cameras_{label}"].items():
+            st.session_state[f"acc_surface_{label}_{manifold}"] = {"camera": camera}
+        register_persistent_page_settings(
+            f"acc_surface_{label}_{manifold}"
+            for manifold in main_panel[f"surface_cameras_{label}"]
+        )
+    st.session_state["_acc_camera_load_revision"] = st.session_state.get("_acc_camera_load_revision", 0) + 1
     st.session_state["_condition_save_name"] = loaded_name
     normalize_rf_frequency_bounds("A")
     normalize_rf_frequency_bounds("B")
@@ -345,13 +473,10 @@ def load_condition_callback():
     uploaded = st.session_state.get("condition_file_uploader")
     if uploaded is None:
         return
+    st.session_state.pop("_condition_load_message", None)
     try:
         payload = json.loads(uploaded.getvalue().decode("utf-8"))
-        loaded_name = apply_loaded_condition_dict(payload)
-        st.session_state["_condition_load_message"] = (
-            f"Loaded condition: {loaded_name}."
-        )
+        apply_loaded_condition_dict(payload, source_name=getattr(uploaded, "name", None))
         st.session_state.pop("_condition_load_error", None)
     except Exception as exc:
         st.session_state["_condition_load_error"] = str(exc)
-        st.session_state.pop("_condition_load_message", None)

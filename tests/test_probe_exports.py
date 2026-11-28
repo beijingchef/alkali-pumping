@@ -19,7 +19,7 @@ class WeakProbeExportTests(unittest.TestCase):
             for rank in ("total", "scalar", "orientation", "alignment")
         }
 
-    def test_rotation_is_converted_from_per_rabi_frequency_to_rad_per_nT(self):
+    def test_rotation_is_converted_from_per_rabi_frequency_to_mrad_per_nT(self):
         frame = weak_probe_export_dataframe(
             [10.0, 20.0],
             self._response("rotation"),
@@ -28,9 +28,9 @@ class WeakProbeExportTests(unittest.TestCase):
         )
 
         np.testing.assert_allclose(
-            frame["total_in_phase_per_nT"].to_numpy(), [-7.5, 10.0]
+            frame["total_in_phase_per_nT"].to_numpy(), [-7500.0, 10000.0]
         )
-        self.assertTrue((frame["units"] == "rad/nT").all())
+        self.assertTrue((frame["units"] == "mrad/nT").all())
         self.assertTrue((frame["rf_rabi_rad_s_per_nT"] == 2.5).all())
 
     def test_normalized_stokes_signal_uses_inverse_nanotesla(self):

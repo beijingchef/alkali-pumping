@@ -110,13 +110,13 @@ def _load_settings():
     uploaded = st.session_state.get(_file_widget_key())
     if uploaded is None:
         return
+    st.session_state.pop(key("load_success"), None)
     try:
         values = parse_settings_payload(json.loads(uploaded.getvalue().decode("utf-8")))
         for name, value in values.items():
             st.session_state[key(name)] = value
         st.session_state[key("last_atoms")] = {label: values[f"atom_{label}_name"] for label in ("A", "B")}
         st.session_state[key("load_error")] = None
-        st.session_state[key("load_success")] = "Loaded Time evolution settings."
     except (ValueError, UnicodeDecodeError) as exc:
         st.session_state[key("load_error")] = str(exc)
     finally:
@@ -414,8 +414,6 @@ def render_sidebar():
                                                 mime="application/json", key=key("save"))
             if st.session_state.get(key("load_error")):
                 st.error(st.session_state.pop(key("load_error")))
-            if st.session_state.get(key("load_success")):
-                st.success(st.session_state.pop(key("load_success")))
     species = {}
     for label, density in zip(("A", "B"), densities):
         species[label] = {"label": label, "atom_name": atoms[label], "density_cm3": density,
