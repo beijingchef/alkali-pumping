@@ -85,8 +85,8 @@ def _grotrian_figure(isotope, line, Fg, Fe, polarizations, scale_width, labels):
     x_max = max(ground_m + excited_m) + 0.65
 
     fig, axis = plt.subplots(figsize=(9.0, 5.4))
-    quantum_number_fontsize = 10
-    fraction_fontsize = 1.5 * quantum_number_fontsize
+    text_fontsize = 12
+    fraction_fontsize = 15
     transition_line_bottom = 0.055
     transition_line_top = 0.945
     level_half_width = 0.17
@@ -135,7 +135,7 @@ def _grotrian_figure(isotope, line, Fg, Fe, polarizations, scale_width, labels):
         f"F={_format_F(Fg)}",
         ha="right",
         va="center",
-        fontsize=10,
+        fontsize=text_fontsize,
     )
     axis.text(
         excited_label_x,
@@ -143,14 +143,15 @@ def _grotrian_figure(isotope, line, Fg, Fe, polarizations, scale_width, labels):
         f"F′={_format_F(Fe)}",
         ha="right",
         va="center",
-        fontsize=10,
+        fontsize=text_fontsize,
     )
     axis.set_xlim(x_min, x_max)
     axis.set_ylim(-0.16, 1.16)
-    axis.set_xlabel("Magnetic quantum number m", fontsize=quantum_number_fontsize)
-    axis.tick_params(axis="x", labelsize=quantum_number_fontsize)
+    axis.set_xlabel("Magnetic quantum number m", fontsize=text_fontsize)
+    axis.tick_params(axis="x", labelsize=text_fontsize)
     axis.set_yticks([])
-    axis.set_title(f'{atom["label"]} {line} hyperfine–Zeeman transition strengths')
+    axis.set_title(f'{atom["label"]} {line} hyperfine–Zeeman transition strengths',
+                   fontsize=text_fontsize)
     axis.spines[["left", "right", "top"]].set_visible(False)
     axis.grid(axis="x", alpha=0.16)
     legend_handles = [
@@ -158,7 +159,8 @@ def _grotrian_figure(isotope, line, Fg, Fe, polarizations, scale_width, labels):
         Line2D([0], [0], color=colors[0], lw=3, label="π  (Δm = 0)"),
         Line2D([0], [0], color=colors[1], lw=3, label="σ+  (Δm = +1)"),
     ]
-    axis.legend(handles=legend_handles, loc="lower center", ncol=3, frameon=False)
+    axis.legend(handles=legend_handles, loc="lower center", ncol=3,
+                frameon=False, fontsize=text_fontsize)
     style_matplotlib_axis_text(axis)
     fig.tight_layout()
     return fig, transitions

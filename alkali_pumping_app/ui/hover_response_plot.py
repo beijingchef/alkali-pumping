@@ -80,8 +80,9 @@ def render_hover_response_plot(frequencies_hz, curves, resonances, *, label, y_t
             }
             for _, row in resonances.iterrows()
         ]
+        marker_source = alt.Chart({"values": markers})
         layers.append(
-            alt.Chart({"values": markers}).mark_rule(
+            marker_source.mark_rule(
                 strokeWidth=2.0, strokeDash=[7, 4], opacity=0.65,
             ).encode(
                 x="frequency_Hz:Q",
@@ -91,6 +92,11 @@ def render_hover_response_plot(frequencies_hz, curves, resonances, *, label, y_t
                         range=[_MANIFOLD_COLORS["Fa"], _MANIFOLD_COLORS["Fb"]],
                     ), legend=None,
                 ),
+            )
+        )
+        layers.append(
+            marker_source.mark_rule(strokeWidth=4.0, opacity=0).encode(
+                x="frequency_Hz:Q",
                 tooltip=["transition:N", alt.Tooltip("frequency_Hz:Q", format=".8g")],
             )
         )

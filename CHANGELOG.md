@@ -1,5 +1,45 @@
 # Changelog
 
+## 6.21.43 - 2026-11-29
+
+- Double the hover hit width of transition markers in the atomic and optical
+  field-response plots while keeping their visible dashed lines unchanged.
+
+## 6.21.42 - 2026-11-29
+
+- Rename the response expanders to "Atomic field response" and "Optical field
+  response."
+
+## 6.21.41 - 2026-11-29
+
+- Rename the AMPS expander to "Time evolution of angular momentum probability
+  surface (AMPS)."
+
+## 6.21.40 - 2026-11-29
+
+- Keep manual RF phase selection fixed by stopping AMPS playback when the slider
+  moves. Brighten the amber surface and remove the mesh lines in the live plot,
+  self-contained HTML, and GIF export.
+
+## 6.21.39 - 2026-11-29
+
+- Clip each AMPS axis against the surface depth at the current view, including
+  angles where a camera-facing axis is partly hidden. Match GIF exports.
+
+## 6.21.38 - 2026-11-29
+
+- Hide AMPS axes behind the probability surface where the surface blocks them,
+  in the live plot, self-contained HTML, and GIF export.
+
+## 6.21.37 - 2026-11-29
+
+- Keep the Atomic properties transition-strength fractions at 15 pt and set
+  level labels, axis text, title, and legend to 12 pt.
+
+## 6.21.36 - 2026-11-29
+
+- Set all text in the Atomic properties transition-strength plot to 15 pt.
+
 ## 6.21.35 - 2026-11-29
 
 - Prepare AMPS GIF and HTML as stable downloads when Save as opens, avoiding

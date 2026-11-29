@@ -10,20 +10,36 @@ from alkali_pumping_app.ui.angular_camera import (
     angular_camera_matrix, default_angular_camera, normalized_angular_camera,
 )
 from alkali_pumping_app.ui.angular_probability_gif import (
-    _canvas_surface_colors, angular_probability_gif,
+    _canvas_surface_colors, _visible_axis_intervals, angular_probability_gif,
 )
 
 
 class AngularProbabilityGifTests(unittest.TestCase):
+    def test_axis_is_clipped_only_where_a_surface_face_is_in_front(self):
+        points = np.array([[2, -1], [8, -1], [5, 2]])
+        faces = np.array([[0, 1, 2]])
+        front = np.column_stack((np.zeros((3, 2)), np.ones(3)))
+        visible = _visible_axis_intervals(
+            np.array([0, 0]), np.array([10, 0]), 0, 0,
+            points, front, faces, 1,
+        )
+        np.testing.assert_allclose(visible, [(0, 0.3), (0.7, 1)])
+        behind = front.copy()
+        behind[:, 2] = -1
+        self.assertEqual(_visible_axis_intervals(
+            np.array([0, 0]), np.array([10, 0]), 0, 0,
+            points, behind, faces, 1,
+        ), [(0.0, 1.0)])
+
     def test_export_palette_and_lighting_match_canvas(self):
         colors = _canvas_surface_colors(
             np.array([0.0, 0.35, 0.70, 1.0, 0.70]),
-            np.array([1.0, 1.0, 1.0, 1.0, 0.54]),
+            np.array([1.0, 1.0, 1.0, 1.0, 0.74]),
         )
         np.testing.assert_array_equal(
             np.rint(colors[:, :3] * 255).astype(int),
-            [[176, 83, 8], [229, 119, 5], [255, 171, 14],
-             [255, 211, 43], [138, 92, 8]],
+            [[210, 95, 0], [245, 135, 0], [255, 185, 10],
+             [255, 225, 48], [189, 137, 7]],
         )
 
     def setUp(self):

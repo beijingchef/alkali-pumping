@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 from matplotlib.animation import PillowWriter
-from matplotlib.collections import LineCollection, PolyCollection
+from matplotlib.collections import PolyCollection
 from matplotlib.figure import Figure
 
 from .angular_camera import angular_camera_matrix, normalized_angular_camera
@@ -15,7 +15,7 @@ from ..physics.spin_coherent import angular_probability_surface
 
 _PALETTE_STOPS = np.array([0.0, 0.35, 0.70, 1.0])
 _PALETTE_RGB = np.array([
-    [176, 83, 8], [229, 119, 5], [255, 171, 14], [255, 211, 43],
+    [210, 95, 0], [245, 135, 0], [255, 185, 10], [255, 225, 48],
 ], dtype=float)
 _FRAMES_PER_CYCLE = 12
 _CYCLES = 1
@@ -31,6 +31,58 @@ def _canvas_surface_colors(level, light):
     ], axis=-1)
     rgb = np.clip(np.floor(base * light[:, None] + 0.5), 0, 255) / 255
     return np.column_stack((rgb, np.ones(len(rgb))))
+
+
+def _visible_axis_intervals(start, tip, start_depth, tip_depth,
+                            flat_points, flat_view, faces, limit):
+    """Return ray intervals that are in front of every projected face."""
+    triangles = flat_points[faces]
+    depths = flat_view[faces, 2]
+    a = triangles[:, 0]
+    ab = triangles[:, 1] - a
+    ac = triangles[:, 2] - a
+    determinant = ab[:, 0] * ac[:, 1] - ab[:, 1] * ac[:, 0]
+    valid = np.abs(determinant) >= 1e-10
+    safe_determinant = np.where(valid, determinant, 1)
+
+    def barycentric(point):
+        offset = point - a
+        second = (offset[:, 0] * ac[:, 1] - offset[:, 1] * ac[:, 0]) / safe_determinant
+        third = (ab[:, 0] * offset[:, 1] - ab[:, 1] * offset[:, 0]) / safe_determinant
+        return np.stack((1 - second - third, second, third), axis=-1)
+
+    first = barycentric(start)
+    last = barycentric(tip)
+    lower = np.zeros(len(faces))
+    upper = np.ones(len(faces))
+    for coordinate in range(3):
+        slope = last[:, coordinate] - first[:, coordinate]
+        small = np.abs(slope) < 1e-12
+        valid &= ~(small & (first[:, coordinate] < -1e-8))
+        boundary = (-1e-8 - first[:, coordinate]) / np.where(small, 1, slope)
+        lower = np.where(slope > 1e-12, np.maximum(lower, boundary), lower)
+        upper = np.where(slope < -1e-12, np.minimum(upper, boundary), upper)
+
+    difference = np.sum(first * depths, axis=1) - start_depth
+    depth_slope = np.sum(last * depths, axis=1) - tip_depth - difference
+    small = np.abs(depth_slope) < 1e-12
+    epsilon = 1e-6 * limit
+    valid &= ~(small & (difference <= epsilon))
+    boundary = (epsilon - difference) / np.where(small, 1, depth_slope)
+    lower = np.where(depth_slope > 1e-12, np.maximum(lower, boundary), lower)
+    upper = np.where(depth_slope < -1e-12, np.minimum(upper, boundary), upper)
+    hidden = np.column_stack((lower[valid & (upper > lower)],
+                              upper[valid & (upper > lower)]))
+    hidden = hidden[np.argsort(hidden[:, 0])]
+    visible = []
+    cursor = 0.0
+    for begin, end in hidden:
+        if begin > cursor:
+            visible.append((cursor, float(begin)))
+        cursor = max(cursor, float(end))
+    if cursor < 1:
+        visible.append((cursor, 1.0))
+    return visible
 
 
 def angular_probability_gif(
@@ -134,34 +186,14 @@ def angular_probability_gif(
                          else np.clip((face_radius - radius.min()) / span, 0, 1))
                 midpoints = flat_view[faces].mean(axis=1)
                 norm = np.maximum(np.linalg.norm(midpoints, axis=1), 1e-12)
-                light = 0.54 + 0.48 * np.maximum(
+                light = 0.74 + 0.32 * np.maximum(
                     (0.20 * midpoints[:, 0] - 0.55 * midpoints[:, 1]
                      + 0.81 * midpoints[:, 2]) / norm, 0,
                 )
                 colors = _canvas_surface_colors(level, light)
                 axes.add_collection(PolyCollection(
                     flat_points[faces][order], facecolors=colors[order],
-                    edgecolors="none", closed=True,
-                ))
-
-                # Draw the same visible latitude/longitude mesh as the live
-                # canvas, omitting segments hidden on the back of the surface.
-                mesh_segments = []
-                for latitude in range(5, rows - 1, 5):
-                    for longitude in range(columns - 1):
-                        first = latitude * columns + longitude
-                        second = first + 1
-                        if flat_view[first, 2] > 0 and flat_view[second, 2] > 0:
-                            mesh_segments.append(flat_points[[first, second]])
-                for longitude in range(0, columns, 10):
-                    for latitude in range(rows - 1):
-                        first = latitude * columns + longitude
-                        second = first + columns
-                        if flat_view[first, 2] > 0 and flat_view[second, 2] > 0:
-                            mesh_segments.append(flat_points[[first, second]])
-                axes.add_collection(LineCollection(
-                    mesh_segments, colors=[(105 / 255, 65 / 255, 12 / 255, 0.24)],
-                    linewidths=0.7,
+                    edgecolors="none", closed=True, zorder=1,
                 ))
 
                 axis_radii = (radius[rows // 2, 0],
@@ -173,17 +205,37 @@ def angular_probability_gif(
                     direction = np.array([rotation[0, index], -rotation[1, index]])
                     start = center + scale * axis_radius * direction
                     tip = center + scale * 1.16 * limit * direction
-                    axes.annotate(
-                        "", xy=tip, xytext=start,
-                        arrowprops={"arrowstyle": "-|>", "color": color,
-                                    "lw": 2.0, "mutation_scale": 15},
-                        annotation_clip=False,
+                    visible = _visible_axis_intervals(
+                        start, tip, axis_radius * rotation[2, index],
+                        1.16 * limit * rotation[2, index],
+                        flat_points, flat_view, faces, limit,
                     )
-                    axes.plot(*start, marker="o", markersize=3, color=color)
+                    delta = tip - start
+                    for begin, end in visible:
+                        segment = np.stack((start + begin * delta,
+                                            start + end * delta))
+                        axes.plot(segment[:, 0], segment[:, 1],
+                                  color=color, lw=2.0, zorder=3)
+                    if visible and visible[0][0] < 1e-8 and (
+                        visible[0][1] * np.linalg.norm(delta) > 3
+                    ):
+                        axes.plot(*start, marker="o", markersize=3,
+                                  color=color, zorder=3)
+                    if not visible or visible[-1][1] < 1 - 1e-8:
+                        continue
+                    arrow_length = min(12, np.linalg.norm(delta))
+                    if arrow_length > 0:
+                        arrow_start = tip - arrow_length * delta / np.linalg.norm(delta)
+                        axes.annotate(
+                            "", xy=tip, xytext=arrow_start,
+                            arrowprops={"arrowstyle": "-|>", "color": color,
+                                        "lw": 2.0, "mutation_scale": 15},
+                            annotation_clip=False, zorder=3,
+                        )
                     label_at = np.clip(tip + 8 * direction + (4, -4),
                                        (6, 38), (_CANVAS_WIDTH - 34, canvas_height - 8))
                     axes.text(*label_at, label, color=color, fontsize=22,
-                              weight="bold", va="baseline")
+                              weight="bold", va="baseline", zorder=3)
                 axes.text(18, 20,
                           f"F={selected_F:g}   cycle {frame // _FRAMES_PER_CYCLE + 1}/{_CYCLES}",
                           fontsize=10, color="#333")

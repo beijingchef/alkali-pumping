@@ -1,4 +1,4 @@
-# Alkali Pumping v6.21.35
+# Alkali Pumping v6.21.43
 
 This Streamlit application models optical pumping, electron randomization,
 uniform ground-state relaxation, self spin exchange, and unlike-alkali spin
@@ -353,13 +353,13 @@ streamlit run alkali_pumping.py
   difference across both manifolds.
 - The Zeeman properties/populations section is default-open. `Field response`
   groups RF conditions, the AMPS plot, and the atomic and optical response
-  sections. Atomic response starts closed; optical response starts open.
+  sections. Atomic field response starts closed; optical field response starts open.
   Rotation and ellipticity curves and their CSV exports use mrad/nT. Both response plots
   show two significant digits on vertical ticks. Dragging the AMPS plot across its
   height rotates pitch through a full 2π; Shift+drag rolls the view. Rotation
   is unbounded on every axis.
 - The RF-sweep transition expander has been removed because its values are
-  available or derived from the Zeeman properties table. Atomic response uses
+  available or derived from the Zeeman properties table. Atomic field response uses
   side-by-side F checkboxes, while its observable and the optical response
   selectors appear beside their labels. Saved Fa/Fb/Both and multipole choices retain
   their existing condition-file values.

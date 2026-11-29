@@ -1805,7 +1805,7 @@ def _render_rate_matrices(result, label):
 
 
 def _render_angular_probability_section(label):
-    section = st.expander("Angular momentum probability surface over one RF cycle",
+    section = st.expander("Time evolution of angular momentum probability surface (AMPS)",
                           expanded=False, key=f"acc_surface_open_{label}", on_change="rerun")
     if not section.open:
         st.session_state[f"acc_surface_playing_{label}"] = False
@@ -1886,8 +1886,8 @@ direction $(\theta,\varphi)$. Thus $Q_F$ is the coherent-state angular
 probability density. Integrating $Q_F$ over all directions gives the manifold
 population $P_F$. Distance from the
 origin is $4\pi Q_F/P_F$, so an isotropic manifold appears as a unit sphere.
-Amber color follows this relative probability; lighting and mesh lines show
-its shape. At each phase, the app adds the first-order RF coherence response
+Amber color follows this relative probability; lighting shows its shape.
+At each phase, the app adds the first-order RF coherence response
 $\chi_\omega$ to the steady-state density matrix $\rho_0$, with
 $\omega=2\pi f_{\rm RF}$. RF-induced population changes are second order.
 """)
@@ -1903,7 +1903,8 @@ without changing its rotation or zoom. Each labeled axis begins where it exits
 the surface.
 
 **Playback and saving.** Start loops through one RF cycle in four seconds;
-Stop freezes the phase. Playback speed is independent of $f_{\rm RF}$. Save as
+Stop freezes the phase. Moving the RF phase slider also stops playback at the
+selected phase. Playback speed is independent of $f_{\rm RF}$. Save as
 offers a self-contained interactive HTML file and a one-cycle GIF from the current phase and
 viewing angle, zoom, and pan.
 """)
@@ -1921,7 +1922,7 @@ viewing angle, zoom, and pan.
                                                step=0.01, format="%.4f",
                                                key=f"acc_surface_amplitude_nT_{label}")
                 phase_deg = st.slider("RF phase (°)", 0, 360, step=10,
-                                      key=phase_key, on_change=_reset_surface_playback_origin,
+                                      key=phase_key, on_change=_select_surface_phase,
                                       args=(label,))
         context = contexts_cached(equilibrium, common).get(label)
         if context is None:
@@ -1995,10 +1996,15 @@ def _reset_surface_playback_origin(label):
     )
 
 
+def _select_surface_phase(label):
+    st.session_state[f"acc_surface_playing_{label}"] = False
+    _reset_surface_playback_origin(label)
+
+
 @st.fragment
 def _render_atomic_section(label, atom_name):
     _begin_result_fragment()
-    section = st.expander("Atomic response", expanded=False,
+    section = st.expander("Atomic field response", expanded=False,
                           key=f"acc_atomic_open_{label}", on_change="rerun")
     if section.open:
         with section:
@@ -2011,7 +2017,7 @@ def _render_atomic_section(label, atom_name):
 @st.fragment
 def _render_optical_section(label, atom_name):
     _begin_result_fragment()
-    section = st.expander("Optical response", expanded=True,
+    section = st.expander("Optical field response", expanded=True,
                           key=f"acc_optical_open_{label}", on_change="rerun")
     if section.open:
         with section:

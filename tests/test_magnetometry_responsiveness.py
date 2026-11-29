@@ -125,7 +125,7 @@ class MagnetometryUiTests(unittest.TestCase):
 
     def test_angular_surface_is_closed_and_phase_updates_without_response_rebuild(self):
         app = self.app()
-        surface = next(item for item in app.expander if "Angular momentum probability surface" in item.label)
+        surface = next(item for item in app.expander if item.label == "Time evolution of angular momentum probability surface (AMPS)")
         self.assertFalse(surface.proto.expanded)
         self.assertFalse(surface.get("imgs"))
         app.session_state["acc_surface_open_A"] = True
@@ -143,7 +143,7 @@ class MagnetometryUiTests(unittest.TestCase):
                 {"Series", "frequency_Hz", "value"},
             )
         self.assertEqual(len(app.get("download_button")), 2)
-        surface = next(item for item in app.expander if "Angular momentum probability surface" in item.label)
+        surface = next(item for item in app.expander if item.label == "Time evolution of angular momentum probability surface (AMPS)")
         columns = surface.get("column")
         self.assertEqual(len(columns), 5)
         self.assertEqual(len(columns[0].get("button")), 1)
@@ -157,12 +157,29 @@ class MagnetometryUiTests(unittest.TestCase):
         app.selectbox(key="acc_surface_manifold_F_A").set_value(1.0).run()
         self.assertFalse(app.exception)
         self.assertEqual(app.selectbox(key="acc_surface_manifold_F_A").value, 1.0)
-        surface = next(item for item in app.expander if "Angular momentum probability surface" in item.label)
+        surface = next(item for item in app.expander if item.label == "Time evolution of angular momentum probability surface (AMPS)")
         self.assertEqual(len(surface.get("bidi_component")), 1)
         with patch.object(cache, "compute_alkali_response", side_effect=AssertionError("Response rebuilt")):
             app.slider(key="acc_surface_phase_deg_A").set_value(90).run()
         self.assertFalse(app.exception)
         self.assertEqual(app.slider(key="acc_surface_phase_deg_A").value, 90)
+
+    def test_angular_surface_phase_changes_rendered_radii(self):
+        app = self.app()
+        app.session_state["acc_surface_open_A"] = True
+        captured = []
+
+        def record_surface(**kwargs):
+            captured.append(np.asarray(kwargs["data"]["radii"]))
+
+        with patch("alkali_pumping_app.ui.angular_probability._surface_component",
+                   return_value=record_surface):
+            app.run()
+            initial = captured[-1].copy()
+            app.slider(key="acc_surface_phase_deg_A").set_value(90).run()
+            shifted = captured[-1]
+        self.assertFalse(app.exception)
+        self.assertGreater(np.max(np.abs(shifted - initial)), 1e-8)
 
     def test_response_axes_use_requested_units_and_tick_precision(self):
         app = self.app()
@@ -174,7 +191,7 @@ class MagnetometryUiTests(unittest.TestCase):
         multipole = app.selectbox(key="_result_widget_probe_response_component_A")
         self.assertEqual(multipole.label, "multipole contribution:")
         self.assertEqual(multipole.options, ["Orientation", "Alignment", "Total"])
-        optical = next(item for item in app.expander if item.label == "Optical response")
+        optical = next(item for item in app.expander if item.label == "Optical field response")
         spec = json.loads(optical.get("vega_lite_chart")[0].proto.spec)
         line = next(layer for layer in spec["layer"]
                     if layer.get("mark", {}).get("type") == "line")
@@ -182,7 +199,7 @@ class MagnetometryUiTests(unittest.TestCase):
         self.assertEqual(line["encoding"]["y"]["axis"]["format"], ".2g")
         app.session_state["acc_atomic_open_A"] = True
         app.run()
-        atomic = next(item for item in app.expander if item.label == "Atomic response")
+        atomic = next(item for item in app.expander if item.label == "Atomic field response")
         spec = json.loads(atomic.get("vega_lite_chart")[0].proto.spec)
         line = next(layer for layer in spec["layer"]
                     if layer.get("mark", {}).get("type") == "line")
@@ -199,6 +216,12 @@ class MagnetometryUiTests(unittest.TestCase):
         self.assertTrue(app.session_state["acc_surface_playing_A"])
         app.run()  # The timed fragment refreshes the button on its next pass.
         self.assertEqual(app.button(key="acc_surface_play_toggle_A").label, "Stop")
+        app.slider(key="acc_surface_phase_deg_A").set_value(180).run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.session_state["acc_surface_playing_A"])
+        self.assertEqual(app.slider(key="acc_surface_phase_deg_A").value, 180)
+        app.button(key="acc_surface_play_toggle_A").click().run()
+        self.assertTrue(app.session_state["acc_surface_playing_A"])
         app.session_state["acc_surface_play_start_s_A"] = monotonic() - 1.0
         app.run()
         self.assertFalse(app.exception)
@@ -260,7 +283,7 @@ class MagnetometryUiTests(unittest.TestCase):
         with FragmentSession() as session:
             app = self.app()
             self.assertFalse(next(item for item in app.expander
-                                  if item.label == "Atomic response").proto.expanded)
+                                  if item.label == "Atomic field response").proto.expanded)
             app.session_state["acc_atomic_open_A"] = True
             app.run()
             with patch.object(st, "altair_chart", wraps=st.altair_chart) as plot:

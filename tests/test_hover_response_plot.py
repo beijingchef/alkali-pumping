@@ -26,6 +26,14 @@ class HoverResponsePlotTests(unittest.TestCase):
                       and layer["mark"].get("strokeDash"))
         self.assertEqual(marker["strokeWidth"], 2.0)
         self.assertEqual(marker["strokeDash"], [7, 4])
+        hover = next(layer for layer in layers
+                     if layer.get("mark", {}).get("type") == "rule"
+                     and layer["mark"].get("opacity") == 0)
+        self.assertEqual(hover["mark"]["strokeWidth"], 4.0)
+        self.assertEqual(
+            {item["field"] for item in hover["encoding"]["tooltip"]},
+            {"transition", "frequency_Hz"},
+        )
 
 
 if __name__ == "__main__":
