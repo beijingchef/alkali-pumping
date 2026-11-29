@@ -1,4 +1,4 @@
-# Alkali Pumping v6.21.43
+# Alkali Pumping v6.21.46
 
 This Streamlit application models optical pumping, electron randomization,
 uniform ground-state relaxation, self spin exchange, and unlike-alkali spin
@@ -27,8 +27,9 @@ five workflows:
   shape while retaining its rotation and zoom. The first row places Start/Stop at the left, F and its manifold
   population at the center, and adjacent help and Save as buttons
   at the right. The F selector, RF frequency, amplitude, and phase controls
-  occupy the left column of a 2:8 split beside the canvas. The canvas is square and centered
-  in its column, with a side matching the controls' height when space allows.
+  occupy the left column of a 2:8 split beside the canvas. The canvas has a 4:3
+  width-to-height ratio and is centered in its column, with its height matching
+  the controls when space allows.
   The larger plot has no
   gesture caption beneath it; the help popover explains the controls and the
   coherent-state probability calculation with readable math symbols. The plot draws labeled

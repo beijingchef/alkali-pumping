@@ -275,10 +275,11 @@ export default function renderSurface({ data, key, parentElement, setStateValue 
     const measuredHeight = Math.ceil(controls.getBoundingClientRect().height);
     if (measuredHeight <= 0) return;
     frame.style.height = `${measuredHeight}px`;
-    const side = Math.floor(Math.min(measuredHeight, frame.getBoundingClientRect().width));
-    if (side <= 0) return;
-    canvas.style.width = `${side}px`;
-    canvas.style.height = `${side}px`;
+    const plotWidth = Math.floor(Math.min(measuredHeight * 4 / 3,
+                                          frame.getBoundingClientRect().width));
+    if (plotWidth <= 0) return;
+    canvas.style.width = `${plotWidth}px`;
+    canvas.style.height = `${plotWidth * 3 / 4}px`;
     if (camera.viewportHeight !== height) {
       camera.viewportHeight = height;
       saveCamera();

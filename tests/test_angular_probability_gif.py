@@ -58,7 +58,7 @@ class AngularProbabilityGifTests(unittest.TestCase):
         self.assertTrue(data.startswith(b"GIF89a"))
         with Image.open(BytesIO(data)) as image:
             self.assertEqual(image.n_frames, 12)
-            self.assertEqual(image.size, (660, 660))
+            self.assertEqual(image.size, (660, 495))
             durations = []
             for frame in range(image.n_frames):
                 image.seek(frame)

@@ -88,7 +88,7 @@ def angular_probability_html(result, selected_F, phasor, amplitude_nT,
   input[type="range"] { width: min(300px, 45vw); vertical-align: middle; }
   #surface-root { width: 100%; }
   .surface-view { display: flex; justify-content: center; }
-  .surface-view canvas { display: block; width: min(100%, 660px); height: auto; aspect-ratio: 1;
+  .surface-view canvas { display: block; width: min(100%, 660px); height: auto; aspect-ratio: 4 / 3;
     border: 1px solid #d8dce3; border-radius: 5px; background: white; cursor: grab; touch-action: none; }
   .surface-view canvas:active { cursor: grabbing; }
   .hint { color: #555; margin: 8px 0; }
@@ -103,7 +103,7 @@ def angular_probability_html(result, selected_F, phasor, amplitude_nT,
     <span id="phase-value"></span>
   </div>
   <div id="surface-root"><div class="surface-view">
-    <canvas width="660" height="660" aria-label="Interactive angular momentum probability surface"></canvas>
+    <canvas width="660" height="495" aria-label="Interactive angular momentum probability surface"></canvas>
   </div></div>
   <p class="hint">Drag to rotate · Shift+drag to roll · Ctrl/middle-drag to pan · Scroll to zoom · Double-click to center</p>
 </main>

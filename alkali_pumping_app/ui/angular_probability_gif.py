@@ -20,7 +20,7 @@ _PALETTE_RGB = np.array([
 _FRAMES_PER_CYCLE = 12
 _CYCLES = 1
 _FRAMES_PER_SECOND = 3  # The on-screen animation takes four seconds per cycle.
-_CANVAS_WIDTH, _DEFAULT_CANVAS_HEIGHT = 660, 660
+_CANVAS_WIDTH, _DEFAULT_CANVAS_HEIGHT = 660, 495
 
 
 def _canvas_surface_colors(level, light):

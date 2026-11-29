@@ -125,7 +125,7 @@ class MagnetometryUiTests(unittest.TestCase):
 
     def test_angular_surface_is_closed_and_phase_updates_without_response_rebuild(self):
         app = self.app()
-        surface = next(item for item in app.expander if item.label == "Time evolution of angular momentum probability surface (AMPS)")
+        surface = next(item for item in app.expander if item.label == "Steady state time evolution of angular momentum probability surface (AMPS)")
         self.assertFalse(surface.proto.expanded)
         self.assertFalse(surface.get("imgs"))
         app.session_state["acc_surface_open_A"] = True
@@ -143,7 +143,7 @@ class MagnetometryUiTests(unittest.TestCase):
                 {"Series", "frequency_Hz", "value"},
             )
         self.assertEqual(len(app.get("download_button")), 2)
-        surface = next(item for item in app.expander if item.label == "Time evolution of angular momentum probability surface (AMPS)")
+        surface = next(item for item in app.expander if item.label == "Steady state time evolution of angular momentum probability surface (AMPS)")
         columns = surface.get("column")
         self.assertEqual(len(columns), 5)
         self.assertEqual(len(columns[0].get("button")), 1)
@@ -157,7 +157,7 @@ class MagnetometryUiTests(unittest.TestCase):
         app.selectbox(key="acc_surface_manifold_F_A").set_value(1.0).run()
         self.assertFalse(app.exception)
         self.assertEqual(app.selectbox(key="acc_surface_manifold_F_A").value, 1.0)
-        surface = next(item for item in app.expander if item.label == "Time evolution of angular momentum probability surface (AMPS)")
+        surface = next(item for item in app.expander if item.label == "Steady state time evolution of angular momentum probability surface (AMPS)")
         self.assertEqual(len(surface.get("bidi_component")), 1)
         with patch.object(cache, "compute_alkali_response", side_effect=AssertionError("Response rebuilt")):
             app.slider(key="acc_surface_phase_deg_A").set_value(90).run()

@@ -1805,7 +1805,7 @@ def _render_rate_matrices(result, label):
 
 
 def _render_angular_probability_section(label):
-    section = st.expander("Time evolution of angular momentum probability surface (AMPS)",
+    section = st.expander("Steady state time evolution of angular momentum probability surface (AMPS)",
                           expanded=False, key=f"acc_surface_open_{label}", on_change="rerun")
     if not section.open:
         st.session_state[f"acc_surface_playing_{label}"] = False

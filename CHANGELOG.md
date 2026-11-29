@@ -1,5 +1,17 @@
 # Changelog
 
+## 6.21.46 - 2026-11-29
+
+- Set the AMPS canvas and its HTML and GIF exports to a 4:3 width-to-height ratio.
+
+## 6.21.45 - 2026-11-29
+
+- Use a 3:2 width-to-height ratio for the AMPS canvas and its HTML and GIF exports.
+
+## 6.21.44 - 2026-11-29
+
+- Rename the AMPS expander to "Steady state time evolution of angular momentum probability surface (AMPS)."
+
 ## 6.21.43 - 2026-11-29
 
 - Double the hover hit width of transition markers in the atomic and optical

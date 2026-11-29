@@ -23,7 +23,7 @@ def _surface_component():
     f"acc_angular_probability_surface_{DISPLAY_VERSION.replace('.', '_')}",
     html="""
 <div class="surface-view">
-  <canvas width="660" height="660" aria-label="Angular momentum probability surface; drag to rotate, double-click to center"></canvas>
+  <canvas width="660" height="495" aria-label="Angular momentum probability surface; drag to rotate, double-click to center"></canvas>
 </div>
 """,
     css="""
@@ -33,7 +33,7 @@ def _surface_component():
 }
 .surface-view canvas {
   display: block; box-sizing: border-box; max-width: 100%;
-  width: auto; height: auto; aspect-ratio: 1; background: #fff;
+  width: auto; height: auto; aspect-ratio: 4 / 3; background: #fff;
   border: 1px solid #d8dce3; border-radius: 5px;
   cursor: grab; touch-action: none;
 }
