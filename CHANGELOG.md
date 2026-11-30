@@ -1,5 +1,11 @@
 # Changelog
 
+## 6.21.48 - 2026-11-30
+
+- Disable Streamlit's ForwardMsg cache to avoid intermittent WebSocket cache
+  misses during AMPS playback on Community Cloud, including playback without
+  plot interaction. This increases network traffic during reruns.
+
 ## 6.21.47 - 2026-11-30
 
 - Disable the AMPS phase slider during playback so timed phase updates cannot

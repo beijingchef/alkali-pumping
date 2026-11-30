@@ -1,8 +1,11 @@
-# Native Streamlit theme configuration template.
+# Streamlit runtime and theme configuration.
 #
-# All settings are commented out so this file does not change the current
-# appearance. Uncomment and edit the options you want to use in the future.
 # Some font changes require restarting the Streamlit server.
+
+[global]
+# Work around Streamlit's Cached ForwardMsg MISS during frequent AMPS reruns.
+# This trades more WebSocket traffic for reliable playback on Community Cloud.
+minCachedMessageSize = 1e12
 
 [theme]
 base = "light"                 # "light" or "dark"

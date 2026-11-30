@@ -7,6 +7,7 @@ fragment-targeted RerunData request. Application renderers are never bypassed.
 from dataclasses import replace
 from unittest.mock import patch
 
+from streamlit.runtime.state.safe_session_state import SafeSessionState
 from streamlit.runtime.scriptrunner_utils.script_requests import ScriptRequests
 from streamlit.testing.v1.local_script_runner import LocalScriptRunner
 
@@ -38,6 +39,8 @@ class FragmentSession:
 
     def run(self, app, widget_key):
         state = app.session_state._state
+        if isinstance(state, SafeSessionState):
+            state = state._state
         metadata = state._get_widget_metadata(state._get_widget_id(widget_key))
         assert metadata.fragment_id, f'{widget_key} is not owned by a fragment'
         self.fragment_id = metadata.fragment_id
