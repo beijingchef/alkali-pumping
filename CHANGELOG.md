@@ -1,5 +1,11 @@
 # Changelog
 
+## 6.21.47 - 2026-11-30
+
+- Disable the AMPS phase slider during playback so timed phase updates cannot
+  trigger a manual-selection callback and stop animation on Streamlit Cloud.
+  Stop playback to select a phase manually.
+
 ## 6.21.46 - 2026-11-29
 
 - Set the AMPS canvas and its HTML and GIF exports to a 4:3 width-to-height ratio.

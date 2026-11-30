@@ -1,4 +1,4 @@
-# Alkali Pumping v6.21.46
+# Alkali Pumping v6.21.47
 
 This Streamlit application models optical pumping, electron randomization,
 uniform ground-state relaxation, self spin exchange, and unlike-alkali spin
@@ -21,7 +21,8 @@ five workflows:
   amplitude, and phase controls are independent per species and do not change
   the saved physical conditions.
   Start/Stop loops through one RF cycle in four seconds and freezes the current
-  phase when stopped. Drag the 3D surface to rotate freely about any axis,
+  phase when stopped. Stop playback to select a phase with the slider. Drag the
+  3D surface to rotate freely about any axis,
   including roll. Ctrl+drag or middle-drag
   to pan, and scroll to zoom. Double-click the plot to recenter the current
   shape while retaining its rotation and zoom. The first row places Start/Stop at the left, F and its manifold

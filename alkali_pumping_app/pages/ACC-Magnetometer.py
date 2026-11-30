@@ -1865,6 +1865,7 @@ def _render_angular_probability_content(label):
                 st.session_state[playing_key] = not playing
                 if not playing:
                     _reset_surface_playback_origin(label)
+            playing = st.session_state[playing_key]
         with label_col:
             with st.container(horizontal=True, horizontal_alignment="center"):
                 st.markdown(f"**F={selected_F:g}**  ($P_F$={manifold_population:.3g})",
@@ -1903,8 +1904,8 @@ without changing its rotation or zoom. Each labeled axis begins where it exits
 the surface.
 
 **Playback and saving.** Start loops through one RF cycle in four seconds;
-Stop freezes the phase. Moving the RF phase slider also stops playback at the
-selected phase. Playback speed is independent of $f_{\rm RF}$. Save as
+Stop freezes the phase. The RF phase slider is available while playback is
+stopped. Playback speed is independent of $f_{\rm RF}$. Save as
 offers a self-contained interactive HTML file and a one-cycle GIF from the current phase and
 viewing angle, zoom, and pan.
 """)
@@ -1921,9 +1922,9 @@ viewing angle, zoom, and pan.
                 amplitude_nT = st.number_input("RF amplitude (nT)", min_value=0.0,
                                                step=0.01, format="%.4f",
                                                key=f"acc_surface_amplitude_nT_{label}")
+                # Timed server updates must not be echoed as manual slider changes.
                 phase_deg = st.slider("RF phase (°)", 0, 360, step=10,
-                                      key=phase_key, on_change=_select_surface_phase,
-                                      args=(label,))
+                                      key=phase_key, disabled=playing)
         context = contexts_cached(equilibrium, common).get(label)
         if context is None:
             st.info("The weak RF coherence response is unavailable for these conditions.")
@@ -1994,11 +1995,6 @@ def _reset_surface_playback_origin(label):
     st.session_state[f"acc_surface_play_origin_deg_{label}"] = (
         st.session_state[f"acc_surface_phase_deg_{label}"] % 360
     )
-
-
-def _select_surface_phase(label):
-    st.session_state[f"acc_surface_playing_{label}"] = False
-    _reset_surface_playback_origin(label)
 
 
 @st.fragment

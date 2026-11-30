@@ -214,14 +214,23 @@ class MagnetometryUiTests(unittest.TestCase):
         app.button(key="acc_surface_play_toggle_A").click().run()
         self.assertFalse(app.exception)
         self.assertTrue(app.session_state["acc_surface_playing_A"])
+        self.assertTrue(app.slider(key="acc_surface_phase_deg_A").disabled)
         app.run()  # The timed fragment refreshes the button on its next pass.
         self.assertEqual(app.button(key="acc_surface_play_toggle_A").label, "Stop")
+        app.session_state["acc_surface_play_start_s_A"] = monotonic() - 0.5
+        app.run()
+        self.assertGreater(app.slider(key="acc_surface_phase_deg_A").value, 30)
+        self.assertTrue(app.session_state["acc_surface_playing_A"])
+        app.button(key="acc_surface_play_toggle_A").click().run()
+        self.assertFalse(app.session_state["acc_surface_playing_A"])
+        self.assertFalse(app.slider(key="acc_surface_phase_deg_A").disabled)
         app.slider(key="acc_surface_phase_deg_A").set_value(180).run()
         self.assertFalse(app.exception)
         self.assertFalse(app.session_state["acc_surface_playing_A"])
         self.assertEqual(app.slider(key="acc_surface_phase_deg_A").value, 180)
         app.button(key="acc_surface_play_toggle_A").click().run()
         self.assertTrue(app.session_state["acc_surface_playing_A"])
+        self.assertTrue(app.slider(key="acc_surface_phase_deg_A").disabled)
         app.session_state["acc_surface_play_start_s_A"] = monotonic() - 1.0
         app.run()
         self.assertFalse(app.exception)
