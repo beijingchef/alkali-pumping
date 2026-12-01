@@ -5,3 +5,4 @@ scipy
 sympy
 pandas
 matplotlib
+plotly

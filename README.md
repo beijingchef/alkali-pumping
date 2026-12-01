@@ -1,4 +1,4 @@
-# Alkali Pumping v6.21.49
+# Alkali Pumping v6.21.50
 
 This Streamlit application models optical pumping, electron randomization,
 uniform ground-state relaxation, self spin exchange, and unlike-alkali spin

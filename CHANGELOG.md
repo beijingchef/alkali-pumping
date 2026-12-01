@@ -1,5 +1,9 @@
 # Changelog
 
+## 6.21.50 - 2026-12-01
+
+- Render live and completed probe time traces with Plotly. Pause, Continue and Stop control the integrator.
+
 ## 6.21.49 - 2026-12-01
 
 - Trace selected probe signals during transient integration for both species.

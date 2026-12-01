@@ -1,6 +1,7 @@
 """Coherent pumping transients and pump-on steady-state probe spectra."""
 
 import altair as alt
+import plotly.graph_objects as go
 from contextvars import copy_context
 from hashlib import sha256
 import pickle
@@ -484,7 +485,11 @@ def _probe_view(label, species):
         stop_slot.button("Stop", key=key(f"trace_stop_{label}_{'active' if active else live.status}"),
                          disabled=not (active or paused), on_click=live.stop)
 
+    revision = 0
+
     def draw(transient=None, *, preview=False):
+        nonlocal revision
+        revision += 1
         probe_plots = []
         signals = None
         if selected_plots:
@@ -507,23 +512,37 @@ def _probe_view(label, species):
                                        | ((probe_start + probe_duration == t2) & (times == t2))))
                     plotted_signal = np.where(active_probe, signals[signal] * scale, np.nan)
                     frame = series_frame(times, {title: plotted_signal}, y_label)
-                    if preview:
-                        chart = alt.Chart(frame).mark_line(point=len(times) == 1).encode(
-                            x=alt.X("Time (s):Q", scale=alt.Scale(domain=[0, t2])),
-                            y=alt.Y(f"{y_label}:Q", scale=alt.Scale(zero=True)),
-                        ).properties(title=title, height=260)
-                        st.altair_chart(style_altair_text(chart), width="stretch")
-                        continue
-                    _plot(frame, y_label, title,
-                          species=species, label=label, plot_id=f"probe_{signal}", value_unit=value_unit,
-                          section_plots=probe_plots,
-                          show_legend=False,
-                          explanation=explanation + (
-                              " The fixed probe uses uniform-path Jones propagation. With Weak checked, "
-                              "it does not alter the atomic evolution." if probes[label]["weak"] else
-                              " The fixed probe uses uniform-path Jones propagation, while its configured "
-                              "intensity also contributes during the probe window to the atomic evolution."
-                          ))
+                    if not preview:
+                        interaction = ("The weak probe reads the evolving state without perturbing it."
+                                       if probes[label]["weak"] else
+                                       "The probe also drives the atoms during its configured window.")
+                        probe_plots.append(dict(frame=frame, y_label=y_label, title=title, value_unit=value_unit,
+                                                explanation=f"{explanation} Uniform-path Jones propagation. {interaction}",
+                                                math_title=None))
+                    with st.container(border=True):
+                        st.markdown(f"**{title}**")
+                        finite = plotted_signal[np.isfinite(plotted_signal)]
+                        if not preview and not finite.size:
+                            st.info(f"{title} is undefined for this input polarization or extinguished output.")
+                            continue
+                        small = finite.size and np.max(np.abs(finite)) < .01
+                        fmt = ".2e" if small else ".6g"
+                        figure = go.Figure(go.Scatter(
+                            x=times, y=plotted_signal, mode="markers" if len(times) == 1 else "lines",
+                            name=title, connectgaps=False,
+                            hovertemplate=f"Time: %{{x:.6g}} s<br>{y_label}: %{{y:{fmt}}}<extra></extra>",
+                        ))
+                        figure.update_layout(
+                            height=260, meta=title, showlegend=False, font_color="black",
+                            margin=dict(l=8, r=8, t=8, b=8),
+                            xaxis=dict(title="Time (s)", range=[0, t2], automargin=True),
+                            yaxis=dict(title=y_label, rangemode="tozero", automargin=True,
+                                       tickformat=".2e" if small else None),
+                        )
+                        for boundary in event_times:
+                            figure.add_vline(x=boundary, line_dash="dash", line_width=1, line_color="#666")
+                        st.plotly_chart(figure, width="stretch", key=key(
+                            f"probe_chart_{label}_{signal}_{revision if preview else 'result'}"))
         if preview:
             buttons(True)
             status.caption(f"Solving · {live.prefix[0][-1]:.6g} / {t2:g} s")

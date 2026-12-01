@@ -17,6 +17,10 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGE = "alkali_pumping_app/pages/time_evolution.py"
 
 
+def chart_count(section):
+    return len(section.get("vega_lite_chart")) + len(section.get("plotly_chart"))
+
+
 class TimeEvolutionUiTests(unittest.TestCase):
     def setUp(self):
         # AppTest currently serializes only Widget nodes. Stateful expanders
@@ -114,7 +118,7 @@ class TimeEvolutionUiTests(unittest.TestCase):
             self.assertFalse(section.proto.expanded)
             self.assertFalse(section.get("vega_lite_chart"))
             self.assertFalse(section.get("download_button"))
-        self.assertEqual(len(app.get("vega_lite_chart")), 1)
+        self.assertEqual(len(app.get("plotly_chart")), 1)
         self.assertEqual(len(app.main.get("download_button")), 1)
         self.assertEqual(app.session_state["te_plotted_moments"], ["Hyperfine polarization", "F_z"])
         self.assertFalse(app.checkbox(key="te_probe_option_A_Absorption").value)
@@ -173,7 +177,7 @@ class TimeEvolutionUiTests(unittest.TestCase):
                 self.assertEqual(len(columns), 1)
                 keys = [widget.key for widget in columns[0].number_input]
                 self.assertEqual(keys[keys.index(start_key) + 1], duration_key)
-        self.assertEqual(len(app.get("vega_lite_chart")), 5)
+        self.assertEqual(chart_count(app), 5)
         section_downloads = [button for button in app.main.get("download_button")
                              if "te_download_section_" in button.proto.id]
         self.assertEqual(len(section_downloads), 3)
@@ -216,7 +220,7 @@ class TimeEvolutionUiTests(unittest.TestCase):
         app.session_state["te_probe_scan_open_A"] = True
         app.run()
         self.assertFalse(app.exception)
-        self.assertEqual(len(app.get("vega_lite_chart")), 8)
+        self.assertEqual(chart_count(app), 8)
         scan = next(section for section in app.expander if section.label == 'Steady-state weak probe signal scanning')
         scan_columns = scan.get('column')
         self.assertAlmostEqual(scan_columns[0].proto.weight, .3)
@@ -257,7 +261,7 @@ class TimeEvolutionUiTests(unittest.TestCase):
         app.session_state["te_probe_scan_open_A"] = False
         app.run()
         self.assertFalse(app.exception)
-        self.assertEqual(len(app.get("vega_lite_chart")), 5)
+        self.assertEqual(chart_count(app), 5)
         self.assertEqual(len(app.main.slider), 0)
         self.assertEqual(app.session_state["te_probe_scan_min_MHz_A"], -5000.)
         app.session_state["te_probe_scan_open_A"] = True
@@ -328,7 +332,7 @@ class TimeEvolutionUiTests(unittest.TestCase):
         with patch.object(exports, 'dataframe_to_csv_bytes', wraps=exports.dataframe_to_csv_bytes) as export:
             app.checkbox(key='te_scan_option_A_Ellipticity').uncheck().run()
         self.assertFalse(app.exception)
-        self.assertEqual(len(app.get('vega_lite_chart')), 2)
+        self.assertEqual(chart_count(app), 2)
         self.assertFalse(app.main.get('download_button')[0].proto.disabled)
         frame = export.call_args.args[0]
         self.assertTrue(any(name.startswith('population_F') for name in frame))
@@ -381,7 +385,7 @@ class TimeEvolutionUiTests(unittest.TestCase):
                     app.session_state[f'te_{section}_open_{label}'] = True
             app.run()
             self.assertFalse(app.exception)
-            self.assertEqual(len(app.get('vega_lite_chart')), 16)
+            self.assertEqual(chart_count(app), 16)
             with ExitStack() as stack:
                 for target in ('alkali_pumping_app.ui.time_evolution_settings.render_sidebar',
                                'alkali_pumping_app.physics.time_evolution.compute_density_evolution',
@@ -392,17 +396,18 @@ class TimeEvolutionUiTests(unittest.TestCase):
                         widget_key = f'te_{section}_open_{label}'
                         count = 3 if section == 'probe_scan' else 1 if section == 'probe_signal' else 2
                         app.session_state[widget_key] = False
-                        with patch.object(st, 'altair_chart', wraps=st.altair_chart) as render:
+                        renderer = "plotly_chart" if section == "probe_signal" else "altair_chart"
+                        with patch.object(st, renderer, wraps=getattr(st, renderer)) as render:
                             session.run(app, widget_key)
                         self.assertFalse(app.exception)
                         self.assertEqual(render.call_count, 0)
-                        self.assertEqual(len(app.get('vega_lite_chart')), 16-count)
+                        self.assertEqual(chart_count(app), 16-count)
                         app.session_state[widget_key] = True
-                        with patch.object(st, 'altair_chart', wraps=st.altair_chart) as render:
+                        with patch.object(st, renderer, wraps=getattr(st, renderer)) as render:
                             session.run(app, widget_key)
                         self.assertFalse(app.exception)
                         self.assertEqual(render.call_count, count)
-                        self.assertEqual(len(app.get('vega_lite_chart')), 16)
+                        self.assertEqual(chart_count(app), 16)
 
     def test_fragment_edits_keep_hidden_axes_save_and_dependent_views_current(self):
         from alkali_pumping_app.ui import downloads
@@ -479,13 +484,13 @@ class TimeEvolutionUiTests(unittest.TestCase):
                 app.session_state['te_probe_signal_open_A'] = True
                 session.run(app, 'te_probe_signal_open_A')
             self.assertFalse(app.exception)
-            self.assertEqual(len(app.get('vega_lite_chart')), 0)
+            self.assertEqual(chart_count(app), 0)
             self.assertTrue(any('Press Apply' in item.value for item in app.info))
             with patch.object(physics, 'compute_density_evolution', wraps=physics.compute_density_evolution) as integrate:
                 app.button(key='te_apply_conditions').click().run()
             self.assertFalse(app.exception)
             self.assertEqual(integrate.call_count, 1)
-            self.assertEqual(len(app.get('vega_lite_chart')), 5)
+            self.assertEqual(chart_count(app), 5)
 
     def test_independent_scan_axes_rerun_only_scan_and_export_selected_basis(self):
         import streamlit as st
@@ -505,7 +510,7 @@ class TimeEvolutionUiTests(unittest.TestCase):
                 app.number_input(key='te_'+name).set_value(value)
             app.run()
             self.assertFalse(app.exception)
-            self.assertEqual(len(app.get('vega_lite_chart')),6)
+            self.assertEqual(chart_count(app),6)
             with ExitStack() as stack:
                 for target in ('alkali_pumping_app.ui.time_evolution_settings.render_sidebar',
                                'alkali_pumping_app.physics.time_evolution.compute_density_evolution',
@@ -593,10 +598,10 @@ class TimeEvolutionUiTests(unittest.TestCase):
                 app.number_input(key="te_gamma_ER_A").set_value(10. + index).run()
             self.assertFalse(app.exception)
             self.assertFalse(app.error)
-            self.assertEqual(len(app.get("vega_lite_chart")), 0 if opened is None else sections[opened][1])
+            self.assertEqual(chart_count(app), 0 if opened is None else sections[opened][1])
             for title, (_, count) in sections.items():
                 section = next(item for item in app.expander if item.label == title)
-                self.assertEqual(len(section.get("vega_lite_chart")), count if title == opened else 0)
+                self.assertEqual(chart_count(section), count if title == opened else 0)
                 self.assertEqual(len(section.get("download_button")),
                                  (2 if title == "Steady-state weak probe signal scanning" else 1) if title == opened else 0)
 
@@ -627,13 +632,13 @@ class TimeEvolutionUiTests(unittest.TestCase):
         app.checkbox(key="te_probe_option_A_Absorption").uncheck()
         app.checkbox(key="te_probe_option_A_Ellipticity").uncheck().run()
         self.assertFalse(app.exception)
-        self.assertEqual(len(app.get("vega_lite_chart")), 0)
+        self.assertEqual(chart_count(app), 0)
         self.assertTrue(app.main.get("download_button")[0].proto.disabled)
         app.session_state["te_probe_scan_open_A"] = True
         app.run()
         self.assertFalse(app.exception)
         self.assertFalse(app.error)
-        self.assertEqual(len(app.get("vega_lite_chart")), 3)
+        self.assertEqual(chart_count(app), 3)
 
         app.session_state["te_probe_scan_open_A"] = False
         app.selectbox(key="te_atom_B_name").select("Rb85").run()
@@ -656,7 +661,8 @@ class TimeEvolutionUiTests(unittest.TestCase):
             # Check visual row order: left, right, then the next row.
             for column, titles in zip(section.get("column")[:2], (expected[::2], expected[1::2])):
                 self.assertEqual([json.loads(chart.proto.spec)["description"]
-                                  for chart in column.get("vega_lite_chart")], titles)
+                                  for chart in column.get("vega_lite_chart")] + [json.loads(chart.proto.spec)["layout"]["meta"]
+                                  for chart in column.get("plotly_chart")], titles)
 
         moment_order = ["Hyperfine polarization", "⟨F_z⟩"]
         probe_order = ["Optical rotation"]
@@ -729,14 +735,14 @@ class TimeEvolutionUiTests(unittest.TestCase):
             app.number_input(key="te_intensity_A1").set_value(13.).run()
             app.number_input(key="te_gamma_ER_A").set_value(12.).run()
         self.assertFalse(app.exception)
-        self.assertEqual(len(app.get("vega_lite_chart")), 0)
+        self.assertEqual(chart_count(app), 0)
         self.assertEqual(len(app.main.get("download_button")), 0)
         self.assertTrue(any("Pending condition changes" in item.value for item in app.info))
         with patch.object(physics, "compute_density_evolution", wraps=physics.compute_density_evolution) as integrate:
             app.button(key="te_apply_conditions").click().run()
         self.assertFalse(app.exception)
         self.assertEqual(integrate.call_count, 1)
-        self.assertEqual(len(app.get("vega_lite_chart")), 1)
+        self.assertEqual(chart_count(app), 1)
         self.assertFalse(any("Pending condition changes" in item.value for item in app.info))
         # Applying with every section closed records approval but still defers work.
         app.session_state["te_probe_signal_open_A"] = False
@@ -750,12 +756,12 @@ class TimeEvolutionUiTests(unittest.TestCase):
             app.run()
         self.assertFalse(app.exception)
         self.assertEqual(integrate.call_count, 1)
-        self.assertEqual(len(app.get("vega_lite_chart")), 1)
+        self.assertEqual(chart_count(app), 1)
         # Returning to automatic mode calculates pending conditions immediately.
         app.number_input(key="te_intensity_A1").set_value(15.).run()
         app.checkbox(key="te_auto_update").check().run()
         self.assertFalse(app.exception)
-        self.assertEqual(len(app.get("vega_lite_chart")), 1)
+        self.assertEqual(chart_count(app), 1)
         app.checkbox(key="te_auto_update").uncheck().run()
         app.switch_page("alkali_pumping_app/pages/ACC-Magnetometer.py").run()
         self.assertFalse(app.exception)
@@ -764,7 +770,7 @@ class TimeEvolutionUiTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertFalse(app.checkbox(key="te_auto_update").value)
         self.assertFalse(app.button(key="te_apply_conditions").disabled)
-        self.assertEqual(len(app.get("vega_lite_chart")), 1)
+        self.assertEqual(chart_count(app), 1)
 
     def test_open_can_repeat_after_valid_and_invalid_loads(self):
         from copy import deepcopy
@@ -940,7 +946,7 @@ class TimeEvolutionUiTests(unittest.TestCase):
         self.assertEqual(app.checkbox(key="te_moment_option_Q_uv").label, r"$\langle Q_{xy}\rangle$")
         self.set_moments(app, list(PLOTTED_MOMENTS))
         self.assertFalse(app.exception)
-        self.assertEqual(len(app.get("vega_lite_chart")), 11)
+        self.assertEqual(chart_count(app), 11)
         specs = [json.loads(chart.proto.spec) for chart in app.get("vega_lite_chart")]
         moment_titles = {"⟨F_x⟩", "⟨F_y⟩", "⟨F_z⟩", "⟨Q_zz⟩", "⟨Q_xy⟩", "⟨Q_xx − Q_yy⟩"}
         self.assertTrue(moment_titles <= {spec["description"] for spec in specs})
@@ -949,7 +955,7 @@ class TimeEvolutionUiTests(unittest.TestCase):
                 self.assertEqual(spec["layer"][0]["encoding"]["color"]["sort"], ["F = 2", "F = 1"])
         self.set_moments(app, [])
         self.assertFalse(app.exception)
-        self.assertEqual(len(app.get("vega_lite_chart")), 3)
+        self.assertEqual(chart_count(app), 3)
         self.assertEqual(len(app.main.get("download_button")), 3)
         moment_download = next(button for button in app.main.get("download_button")
                                if "te_download_section_A_atomic_moments" in button.proto.id)
@@ -965,7 +971,7 @@ class TimeEvolutionUiTests(unittest.TestCase):
         self.assertEqual(app.selectbox(key="te_transition_B1").value, "2→3")
         self.assertEqual(app.selectbox(key="te_transition_B2").value, "3→3")
         self.assertEqual(app.selectbox(key="te_probe_transition_B").value, "3→2")
-        self.assertEqual(len(app.get("vega_lite_chart")), 10)
+        self.assertEqual(chart_count(app), 10)
         self.assertEqual(len(app.main.get("download_button")), 6)
         self.assertEqual(len(app.main.get("popover")), 6)
         self.assertEqual(len(app.get("popover")), 7)
@@ -977,7 +983,7 @@ class TimeEvolutionUiTests(unittest.TestCase):
         # Returning to an inactive B must recover the one-species page.
         app.selectbox(key="te_atom_B_name").select("Rb87").run()
         self.assertFalse(app.exception)
-        self.assertEqual(len(app.get("vega_lite_chart")), 4)
+        self.assertEqual(chart_count(app), 4)
 
     def test_transverse_field_and_independent_quantization_axes_render(self):
         app = self.app()
@@ -994,7 +1000,7 @@ class TimeEvolutionUiTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertFalse(app.error)
         self.assertFalse(any("parallel" in warning.value for warning in app.warning))
-        self.assertEqual(len(app.get("vega_lite_chart")), 10)
+        self.assertEqual(chart_count(app), 10)
         self.assertEqual(app.session_state["te_zeeman_axis_A"], "x")
         self.assertEqual(app.session_state["te_moment_axis_A"], "y")
         self.assertEqual(app.checkbox(key="te_moment_option_Q_qq").label, r"$\langle Q_{yy}\rangle$")
