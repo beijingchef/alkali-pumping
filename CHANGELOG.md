@@ -1,5 +1,20 @@
 # Changelog
 
+## 6.21.52 - 2026-12-01
+
+- Set the live probe refresh-rate range to 0.5–30 Hz.
+
+- Add a compact live probe refresh-rate input and place Plotly replay controls
+  at the right of the chart title.
+- Keep the live Plotly chart mounted as samples arrive and preserve the original
+  title size.
+- Reuse the fixed optical response across live solver checkpoints and build
+  probe export tables only when displaying completed or interrupted results.
+
+## 6.21.51 - 2026-12-01
+
+- Add Plotly Play, Pause and Replay buttons beneath completed probe traces.
+
 ## 6.21.50 - 2026-12-01
 
 - Render live and completed probe time traces with Plotly. Pause, Continue and Stop control the integrator.

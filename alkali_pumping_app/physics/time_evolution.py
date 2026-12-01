@@ -200,7 +200,7 @@ def _density_integration_method(models, pumps_on, duration):
     return "BDF"
 
 
-def _live_interval(rhs, jacobian, method, times, initial, density):
+def _live_interval(rhs, jacobian, method, times, initial, density, refresh_interval):
     """Advance the same adaptive solver, yielding completed output-grid prefixes."""
     for algorithm in ([DOP853, BDF] if method == "DOP853" else [BDF]):
         solver = algorithm(rhs, times[0], initial, times[-1], rtol=2e-10, atol=1e-12,
@@ -222,7 +222,8 @@ def _live_interval(rhs, jacobian, method, times, initial, density):
                     break
                 density[count:end] = values
                 count = end
-            if (first_trace and count > 1) or monotonic() - last_update >= .25 or solver.status == "finished":
+            if ((first_trace and count > 1) or solver.status == "finished"
+                    or monotonic() - last_update >= refresh_interval()):
                 yield count
                 first_trace = first_trace and count == 1
                 last_update = monotonic()
@@ -232,7 +233,8 @@ def _live_interval(rhs, jacobian, method, times, initial, density):
 
 
 def compute_density_evolution(species_A, species_B, beams, common, t1_s, t2_s,
-                              sample_count=801, beam_windows=None, field_window=None, run_live=None):
+                              sample_count=801, beam_windows=None, field_window=None, run_live=None,
+                              refresh_interval=None):
     """Evolve full within-F density blocks; q axes specify output bases only.
 
     The laboratory field drives signed-g_F Larmor precession only within its
@@ -241,7 +243,8 @@ def compute_density_evolution(species_A, species_B, beams, common, t1_s, t2_s,
     across every event. Optical detunings omit magnetic shifts. No RF enters.
     """
     steps = _density_steps(species_A, species_B, beams, common, t1_s, t2_s, sample_count,
-                           beam_windows, field_window, live=run_live is not None)
+                           beam_windows, field_window, live=run_live is not None,
+                           refresh_interval=refresh_interval or (lambda: .25))
     if run_live is not None:
         return run_live(steps)
     try:
@@ -252,7 +255,7 @@ def compute_density_evolution(species_A, species_B, beams, common, t1_s, t2_s,
 
 
 def _density_steps(species_A, species_B, beams, common, t1_s, t2_s, sample_count,
-                   beam_windows, field_window, live):
+                   beam_windows, field_window, live, refresh_interval):
     from .coherent_evolution import prepare_density_model, DensityDynamics
     t1_s, t2_s = float(t1_s), float(t2_s)
     if not np.isfinite([t1_s, t2_s]).all() or not 0 <= t1_s <= t2_s or t2_s <= 0:
@@ -334,7 +337,8 @@ def _density_steps(species_A, species_B, beams, common, t1_s, t2_s, sample_count
         if live:
             segment = slice(indices[0], indices[-1] + 1)
             rhs = lambda time, rho: interval_dynamics.derivative(rho, pumps_on)
-            for count in _live_interval(rhs, jacobian, method, times[segment], current, density[segment]):
+            for count in _live_interval(rhs, jacobian, method, times[segment], current,
+                                        density[segment], refresh_interval):
                 end = segment.start + count
                 yield times[:end], density[:end], models
             current = density[indices[-1]].copy()

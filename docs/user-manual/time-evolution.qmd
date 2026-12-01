@@ -156,7 +156,10 @@ shared by both species; each species has its own probe order.
   selected curves grow with simulated time. **Pause** holds both species at
   the current solver checkpoint, and **Continue** resumes there. **Stop**
   keeps the sampled trace and its CSV available. Use **Restart** to run again.
-  A matching cached trajectory appears immediately. Only Optical
+  A matching cached trajectory appears immediately. After a solve completes,
+  use **Play**, **Pause** and **Replay** to the right of the plot title.
+  **Refresh (Hz)** sets the live chart's target update rate for both species
+  and defaults to 4 Hz. Only Optical
   rotation starts checked. Selected plots fill two columns, and their CSV
   contains only selected curves. An empty selection hides the graphs and
   disables the download. Probe selections do not affect the frequency scan.

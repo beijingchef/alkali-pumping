@@ -1,4 +1,4 @@
-# Alkali Pumping v6.21.50
+# Alkali Pumping v6.21.52
 
 This Streamlit application models optical pumping, electron randomization,
 uniform ground-state relaxation, self spin exchange, and unlike-alkali spin
@@ -138,6 +138,8 @@ five workflows:
   On a fresh solve, the Probe signal curves grow as the integrator advances.
   Pause and Continue control the shared trajectory. Stop keeps the partial
   trace available for CSV download, and Restart begins a new solve.
+  Set the live chart's target refresh rate in the first row (default 4 Hz).
+  Completed plots have Plotly Play, Pause and Replay buttons beside the title.
   Closing all time-domain sections defers transient integration until one is
   opened; opening only the scan computes its steady state independently.
   **Auto update** and **Apply** share a native toolbar pinned to the bottom of

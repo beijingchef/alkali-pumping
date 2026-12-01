@@ -28,25 +28,28 @@ def estimated_density_bytes(config_A, config_B, cell, total_time):
 
 @st.cache_data(max_entries=SMALL_EVOLUTION_ENTRIES, show_spinner=False)
 def _small_evolution(config_A, config_B, beams, cell, t1, t2, model_version, solver_version, physics_version,
-                     beam_windows=None, field_window=None, _run_live=None):
+                     beam_windows=None, field_window=None, _run_live=None, _refresh_interval=None):
     return time_evolution.compute_density_evolution(config_A, config_B, beams, cell, t1, t2,
-                                                    beam_windows=beam_windows, field_window=field_window, run_live=_run_live)
+                                                    beam_windows=beam_windows, field_window=field_window,
+                                                    run_live=_run_live, refresh_interval=_refresh_interval)
 
 
 @st.cache_data(max_entries=LARGE_EVOLUTION_ENTRIES, show_spinner=False)
 def _large_evolution(config_A, config_B, beams, cell, t1, t2, model_version, solver_version, physics_version,
-                     beam_windows=None, field_window=None, _run_live=None):
+                     beam_windows=None, field_window=None, _run_live=None, _refresh_interval=None):
     return time_evolution.compute_density_evolution(config_A, config_B, beams, cell, t1, t2,
-                                                    beam_windows=beam_windows, field_window=field_window, run_live=_run_live)
+                                                    beam_windows=beam_windows, field_window=field_window,
+                                                    run_live=_run_live, refresh_interval=_refresh_interval)
 
 
-def evolution_cached(config_A, config_B, beams, cell, t1, t2, beam_windows=None, field_window=None, _run_live=None):
+def evolution_cached(config_A, config_B, beams, cell, t1, t2, beam_windows=None, field_window=None,
+                     _run_live=None, _refresh_interval=None):
     cache = (_large_evolution if estimated_density_bytes(config_A, config_B, cell, t2) >= LARGE_DENSITY_BYTES
              else _small_evolution)
     return cache(config_A, config_B, beams, cell, t1, t2,
                  time_evolution.TIME_EVOLUTION_MODEL_VERSION,
                  time_evolution.TIME_EVOLUTION_SOLVER_VERSION, PHYSICS_MODEL_VERSION,
-                 beam_windows, field_window, _run_live)
+                 beam_windows, field_window, _run_live, _refresh_interval)
 
 
 @st.cache_data(max_entries=DISPLAY_ENTRIES, show_spinner=False)
@@ -88,17 +91,23 @@ def probe_cached(species, probe, cell, coefficients,
     return probe_readout(species, probe, cell, coefficients)
 
 
-def probe_readout(species, probe, cell, coefficients):
+def probe_tensor_inputs(species, probe, cell, coefficients):
     line = probe['line']
-    return optical_readout.density_probe_signals(
+    return dict(
         atom=ATOMS[species['atom_name']], ground_states=species['ground_states'],
-        density_matrix=species['density_matrix'], q_axis=species['q_axis'],
-        **{name: probe[name] for name in (
-            'line', 'detuning_MHz', 'k_axis', 'azimuth_deg', 'ellipticity_deg', 'path_length_cm'
-        )},
-        density_cm3=species['density_cm3'], n2_pressure_torr=cell['n2_pressure_torr'],
+        q_axis=species['q_axis'], line=line, detuning_MHz=probe['detuning_MHz'], k_axis=probe['k_axis'],
+        n2_pressure_torr=cell['n2_pressure_torr'],
         temperature_C=cell['temperature_C'], n2_width_MHz_per_torr=coefficients[line]['width'],
         n2_shift_MHz_per_torr=coefficients[line]['shift'],
+    )
+
+
+def probe_readout(species, probe, cell, coefficients, *, prepared_tensor=None):
+    return optical_readout.density_probe_signals(
+        **probe_tensor_inputs(species, probe, cell, coefficients),
+        **{name: probe[name] for name in ('azimuth_deg', 'ellipticity_deg', 'path_length_cm')},
+        density_matrix=species['density_matrix'], density_cm3=species['density_cm3'],
+        _prepared_tensor=prepared_tensor,
     )
 
 

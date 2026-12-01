@@ -16,6 +16,7 @@ from alkali_pumping_app.ui.time_evolution_cache import (
     steady_cached as _steady_cached, spectrum_cached as _spectrum_cached, probe_cached as _probe_cached,
 )
 from alkali_pumping_app.ui.live_probe import LiveProbe
+from alkali_pumping_app.ui.live_probe_chart import mount_live_probe_chart, update_live_probe_chart
 from alkali_pumping_app.ui.page_state import register_persistent_page_settings, preserve_persistent_page_settings
 from alkali_pumping_app.ui.population_plot import render_population_plot
 from alkali_pumping_app.ui.plot_style import style_altair_text
@@ -403,6 +404,8 @@ if live is None or live.signature != transient_signature or (apply_changes and l
     live = LiveProbe(transient_signature)
     st.session_state[key("live_probe")] = live
 probe_views = {}
+refresh_key = key("probe_refresh_hz")
+st.session_state.setdefault(refresh_key, 4.0)
 
 
 PROBE_PLOTS = (
@@ -424,7 +427,8 @@ def _transient_result(run_live=None):
         with st.spinner("Calculating pumping and relaxation…"):
             try:
                 evolution = _evolution_cached(species_A, species_B, evolution_beams, common,
-                                              t1, t2, beam_windows, field_window, _run_live=run_live)
+                                              t1, t2, beam_windows, field_window, _run_live=run_live,
+                                              _refresh_interval=live.refresh_interval)
             except (ValueError, RuntimeError) as exc:
                 live.stop()
                 st.error(str(exc))
@@ -447,8 +451,46 @@ def _pump_turn_off_species(transient, label):
     return snapshot
 
 
+def _add_probe_replay(figure, times, signal, title):
+    # Each frame contains a prefix of the original samples. Limit the number
+    # of frames for long traces to bound the data sent to the browser.
+    frame_count = min(48, max(16, 320_000 // len(times)))
+    endpoints = np.unique(np.r_[
+        times.searchsorted(np.linspace(times[0], times[-1], frame_count), side="right"),
+        len(times),
+    ])
+    figure.frames = [
+        go.Frame(name=str(end), traces=[0],
+                 data=[go.Scatter(x=times[:end], y=signal[:end])])
+        for end in endpoints
+    ]
+    playback = dict(mode="immediate", frame=dict(duration=75, redraw=False),
+                    transition=dict(duration=0))
+    figure.update_layout(
+        height=310, margin=dict(t=60),
+        annotations=[dict(text=f"<b>{title}</b>", showarrow=False, xref="paper", yref="paper",
+                          x=0, xanchor="left", y=1.1, yanchor="middle",
+                          font=dict(size=16, color="black"))],
+        updatemenus=[dict(
+            type="buttons", direction="right", showactive=False,
+            x=1, xanchor="right", y=1.1, yanchor="middle",
+            buttons=[
+                dict(label="Play", method="animate", args=[None, dict(playback, fromcurrent=True)]),
+                dict(label="Pause", method="animate", args=[[None], playback]),
+                dict(label="Replay", method="animate", args=[None, dict(playback, fromcurrent=False)]),
+            ],
+        )],
+    )
+
+
 def _probe_view(label, species):
     config = configs[label]
+    refresh_widget = key(f"probe_refresh_hz_{label}")
+
+    def set_refresh_rate():
+        st.session_state[refresh_key] = st.session_state[refresh_widget]
+        st.session_state[key("refresh_shared_display")] = True
+
     with st.container(horizontal=True, gap="small", wrap=False, vertical_alignment="center"):
         with st.container(horizontal=True, width="stretch", gap="small"):
             for name in PLOTTED_PROBE_SIGNALS:
@@ -458,6 +500,12 @@ def _probe_view(label, species):
                             args=(f"plotted_probe_signals_{label}", name, option_key), width="content")
         pause_slot = st.container(width="content").empty()
         stop_slot = st.container(width="content").empty()
+        st.markdown("Refresh (Hz)", width="content")
+        st.session_state[refresh_widget] = st.session_state[refresh_key]
+        st.number_input("Probe refresh rate (Hz)", min_value=0.5, max_value=30.0,
+                        step=0.5, format="%.1f", width=108, label_visibility="collapsed",
+                        key=refresh_widget, on_change=set_refresh_rate,
+                        help="Target chart updates per second during the live solve.")
         probe_controls = st.container(width=120, horizontal_alignment="right")
     probe_plot_specs = {plot[3]: plot for plot in PROBE_PLOTS}
     selected_plots = [probe_plot_specs[name]
@@ -485,11 +533,9 @@ def _probe_view(label, species):
         stop_slot.button("Stop", key=key(f"trace_stop_{label}_{'active' if active else live.status}"),
                          disabled=not (active or paused), on_click=live.stop)
 
-    revision = 0
+    live_charts = {}
 
     def draw(transient=None, *, preview=False):
-        nonlocal revision
-        revision += 1
         probe_plots = []
         signals = None
         if selected_plots:
@@ -506,26 +552,37 @@ def _probe_view(label, species):
                 return
         if signals is not None:
             for index, (signal, scale, y_label, title, value_unit, explanation) in enumerate(selected_plots):
-                with slots[index].container():
-                    active_probe = ((probe_duration > 0) & (times >= probe_start)
-                                    & ((times < probe_start + probe_duration)
-                                       | ((probe_start + probe_duration == t2) & (times == t2))))
-                    plotted_signal = np.where(active_probe, signals[signal] * scale, np.nan)
+                if preview and signal in live_charts:
+                    handle, count = live_charts[signal]
+                    if len(times) == count:
+                        continue
+                active_probe = ((probe_duration > 0) & (times >= probe_start)
+                                & ((times < probe_start + probe_duration)
+                                   | ((probe_start + probe_duration == t2) & (times == t2))))
+                plotted_signal = np.where(active_probe, signals[signal] * scale, np.nan)
+                if preview and signal in live_charts:
+                    update_live_probe_chart(handle, times, plotted_signal)
+                    live_charts[signal] = handle, len(times)
+                    continue
+                if not preview:
                     frame = series_frame(times, {title: plotted_signal}, y_label)
-                    if not preview:
-                        interaction = ("The weak probe reads the evolving state without perturbing it."
-                                       if probes[label]["weak"] else
-                                       "The probe also drives the atoms during its configured window.")
-                        probe_plots.append(dict(frame=frame, y_label=y_label, title=title, value_unit=value_unit,
-                                                explanation=f"{explanation} Uniform-path Jones propagation. {interaction}",
-                                                math_title=None))
+                    interaction = ("The weak probe reads the evolving state without perturbing it."
+                                   if probes[label]["weak"] else
+                                   "The probe also drives the atoms during its configured window.")
+                    probe_plots.append(dict(frame=frame, y_label=y_label, title=title, value_unit=value_unit,
+                                            explanation=f"{explanation} Uniform-path Jones propagation. {interaction}",
+                                            math_title=None))
+                with slots[index].container():
                     with st.container(border=True):
-                        st.markdown(f"**{title}**")
                         finite = plotted_signal[np.isfinite(plotted_signal)]
+                        can_replay = transient is not None and finite.size > 1
+                        heading = st.empty()
+                        if not can_replay:
+                            heading.markdown(f"**{title}**")
                         if not preview and not finite.size:
                             st.info(f"{title} is undefined for this input polarization or extinguished output.")
                             continue
-                        small = finite.size and np.max(np.abs(finite)) < .01
+                        small = not preview and finite.size and np.max(np.abs(finite)) < .01
                         fmt = ".2e" if small else ".6g"
                         figure = go.Figure(go.Scatter(
                             x=times, y=plotted_signal, mode="markers" if len(times) == 1 else "lines",
@@ -541,8 +598,15 @@ def _probe_view(label, species):
                         )
                         for boundary in event_times:
                             figure.add_vline(x=boundary, line_dash="dash", line_width=1, line_color="#666")
-                        st.plotly_chart(figure, width="stretch", key=key(
-                            f"probe_chart_{label}_{signal}_{revision if preview else 'result'}"))
+                        if can_replay:
+                            _add_probe_replay(figure, times, plotted_signal, title)
+                        if preview:
+                            figure.update_layout(template="plotly_white", autosize=True)
+                            figure.update_traces(line_color="#0068c9")
+                            live_charts[signal] = mount_live_probe_chart(figure), len(times)
+                        else:
+                            st.plotly_chart(figure, width="stretch", key=key(f"probe_chart_{label}_{signal}_result"))
+                            st.empty()
         if preview:
             buttons(True)
             status.caption(f"Solving · {live.prefix[0][-1]:.6g} / {t2:g} s")
@@ -567,6 +631,7 @@ def _update_probes(views):
 
     result = None
     if live.status not in ("paused", "stopped"):
+        live.refresh_hz = st.session_state[refresh_key]
         # Keep transient UI messages outside the trajectory cache's replay context.
         ui = copy_context()
         result = _transient_result(lambda steps: ui.run(live.advance, steps, preview))
@@ -584,7 +649,7 @@ def _render_section(label, section_id):
             st.rerun()
         preserve_persistent_page_settings()
         if st.session_state.pop(key("refresh_shared_display"), False):
-            # Shared moment choices affect both species' open moment views.
+            # Shared display preferences affect both species' open views.
             st.rerun()
         refresh_settings_download()
     config = configs[label]

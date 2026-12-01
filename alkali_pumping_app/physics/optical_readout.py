@@ -338,11 +338,23 @@ def weak_probe_readout_operators(
     }
 
 
+def prepare_density_probe_tensor(*, atom, ground_states, q_axis, line, detuning_MHz, k_axis,
+                                 n2_pressure_torr, temperature_C, n2_width_MHz_per_torr,
+                                 n2_shift_MHz_per_torr):
+    """Build the fixed-detuning optical operator shared by all time samples."""
+    response = _single_detuning_polarizability(
+        atom, line, detuning_MHz, n2_pressure_torr, temperature_C,
+        n2_width_MHz_per_torr, n2_shift_MHz_per_torr,
+    )
+    parts = polarizability_tensor_operators(atom, ground_states, q_axis, response)
+    return _transverse_tensor(sum(parts.values()), k_axis)
+
+
 def density_probe_signals(*, atom, ground_states, density_matrix, q_axis, line,
                              detuning_MHz, k_axis, azimuth_deg, ellipticity_deg,
                              path_length_cm, density_cm3, n2_pressure_torr,
                              temperature_C, n2_width_MHz_per_torr,
-                             n2_shift_MHz_per_torr):
+                             n2_shift_MHz_per_torr, _prepared_tensor=None):
     """Read full density matrices with a non-perturbing weak probe.
 
     At each time the atomic state is uniform along the optical path. The
@@ -363,12 +375,14 @@ def density_probe_signals(*, atom, ground_states, density_matrix, q_axis, line,
         raise ValueError("Probe density matrices must be normalized, Hermitian and positive.")
     if not np.isfinite([path_length_cm, density_cm3]).all() or min(path_length_cm, density_cm3) < 0:
         raise ValueError("Probe density and path length must be finite and nonnegative.")
-    response = _single_detuning_polarizability(
-        atom, line, detuning_MHz, n2_pressure_torr, temperature_C,
-        n2_width_MHz_per_torr, n2_shift_MHz_per_torr,
-    )
-    parts = polarizability_tensor_operators(atom, ground_states, q_axis, response)
-    transverse = _transverse_tensor(sum(parts.values()), k_axis)
+    transverse = _prepared_tensor
+    if transverse is None:
+        transverse = prepare_density_probe_tensor(
+            atom=atom, ground_states=ground_states, q_axis=q_axis, line=line,
+            detuning_MHz=detuning_MHz, k_axis=k_axis, n2_pressure_torr=n2_pressure_torr,
+            temperature_C=temperature_C, n2_width_MHz_per_torr=n2_width_MHz_per_torr,
+            n2_shift_MHz_per_torr=n2_shift_MHz_per_torr,
+        )
     susceptibility = np.einsum("tij,abji->tab", rho, transverse)
     return _propagate_probe_tensor(atom, line, susceptibility, k_axis, azimuth_deg,
                                    ellipticity_deg, path_length_cm, density_cm3)
