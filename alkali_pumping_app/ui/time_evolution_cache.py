@@ -28,25 +28,25 @@ def estimated_density_bytes(config_A, config_B, cell, total_time):
 
 @st.cache_data(max_entries=SMALL_EVOLUTION_ENTRIES, show_spinner=False)
 def _small_evolution(config_A, config_B, beams, cell, t1, t2, model_version, solver_version, physics_version,
-                     beam_windows=None, field_window=None):
+                     beam_windows=None, field_window=None, _run_live=None):
     return time_evolution.compute_density_evolution(config_A, config_B, beams, cell, t1, t2,
-                                                    beam_windows=beam_windows, field_window=field_window)
+                                                    beam_windows=beam_windows, field_window=field_window, run_live=_run_live)
 
 
 @st.cache_data(max_entries=LARGE_EVOLUTION_ENTRIES, show_spinner=False)
 def _large_evolution(config_A, config_B, beams, cell, t1, t2, model_version, solver_version, physics_version,
-                     beam_windows=None, field_window=None):
+                     beam_windows=None, field_window=None, _run_live=None):
     return time_evolution.compute_density_evolution(config_A, config_B, beams, cell, t1, t2,
-                                                    beam_windows=beam_windows, field_window=field_window)
+                                                    beam_windows=beam_windows, field_window=field_window, run_live=_run_live)
 
 
-def evolution_cached(config_A, config_B, beams, cell, t1, t2, beam_windows=None, field_window=None):
+def evolution_cached(config_A, config_B, beams, cell, t1, t2, beam_windows=None, field_window=None, _run_live=None):
     cache = (_large_evolution if estimated_density_bytes(config_A, config_B, cell, t2) >= LARGE_DENSITY_BYTES
              else _small_evolution)
     return cache(config_A, config_B, beams, cell, t1, t2,
                  time_evolution.TIME_EVOLUTION_MODEL_VERSION,
                  time_evolution.TIME_EVOLUTION_SOLVER_VERSION, PHYSICS_MODEL_VERSION,
-                 beam_windows, field_window)
+                 beam_windows, field_window, _run_live)
 
 
 @st.cache_data(max_entries=DISPLAY_ENTRIES, show_spinner=False)
@@ -85,6 +85,10 @@ def spectrum_cached(species, probe, cell, coefficients, lower, upper, physics_ve
 @st.cache_data(max_entries=4, show_spinner=False)
 def probe_cached(species, probe, cell, coefficients,
                  model_version=time_evolution.TIME_EVOLUTION_MODEL_VERSION, physics_version=PHYSICS_MODEL_VERSION):
+    return probe_readout(species, probe, cell, coefficients)
+
+
+def probe_readout(species, probe, cell, coefficients):
     line = probe['line']
     return optical_readout.density_probe_signals(
         atom=ATOMS[species['atom_name']], ground_states=species['ground_states'],

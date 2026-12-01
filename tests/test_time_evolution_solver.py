@@ -24,6 +24,38 @@ def prepared(config, other, beams, common):
 
 
 class TimeEvolutionSolverTests(unittest.TestCase):
+    def test_live_samples_and_both_probe_readouts_match_batch_trajectory(self):
+        from alkali_pumping_app.ui.live_probe import LiveProbe
+        from alkali_pumping_app.ui.time_evolution_cache import probe_readout
+
+        first, beams, cell = inputs()
+        second = dict(first, label="B", atom_name="Rb85", q_axis="x",
+                      n2_coeffs=deepcopy(DEFAULT_N2_COEFFS["Rb85"]))
+        cell.update(static_field_nT=5., static_field_theta_deg=90.)
+        args = (first, second, beams, cell, .02, .06, 61)
+        windows = dict(beam_windows=[(0., .02)] * len(beams), field_window=(.02, .04))
+        batch = te.compute_density_evolution(*args, **windows)
+        live = LiveProbe("test")
+        ends = []
+
+        def read_chunk():
+            ends.append(live.prefix[0][-1])
+            for config in (first, second):
+                label = config["label"]
+                live.read(label, config["probe"], cell, config["n2_coeffs"])
+
+        result = te.compute_density_evolution(
+            *args, **windows, run_live=lambda steps: live.advance(steps, read_chunk))
+        self.assertTrue(any(0 < t < .06 for t in ends))
+        np.testing.assert_array_equal(batch["time_s"], result["time_s"])
+        for config in (first, second):
+            label = config["label"]
+            np.testing.assert_allclose(result[label]["density_matrix"], batch[label]["density_matrix"],
+                                       rtol=2e-8, atol=2e-10)
+            expected = probe_readout(batch[label], config["probe"], cell, config["n2_coeffs"])
+            for signal, values in live.signals[label].items():
+                np.testing.assert_allclose(values, expected[signal], rtol=2e-8, atol=2e-10)
+
     def test_field_window_switches_precession_without_changing_optical_pumping(self):
         config, beams, common = inputs()
         common.update(static_field_nT=5., static_field_theta_deg=90, static_field_phi_deg=0)

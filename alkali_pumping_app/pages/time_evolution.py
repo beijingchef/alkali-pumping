@@ -1,6 +1,7 @@
 """Coherent pumping transients and pump-on steady-state probe spectra."""
 
 import altair as alt
+from contextvars import copy_context
 from hashlib import sha256
 import pickle
 import numpy as np
@@ -13,6 +14,7 @@ from alkali_pumping_app.ui.time_evolution_cache import (
     scan_display_cached as _scan_display_cached,
     steady_cached as _steady_cached, spectrum_cached as _spectrum_cached, probe_cached as _probe_cached,
 )
+from alkali_pumping_app.ui.live_probe import LiveProbe
 from alkali_pumping_app.ui.page_state import register_persistent_page_settings, preserve_persistent_page_settings
 from alkali_pumping_app.ui.population_plot import render_population_plot
 from alkali_pumping_app.ui.plot_style import style_altair_text
@@ -248,6 +250,9 @@ def _section_controls(plots, *, species, label, section_id, title, export_frame=
         probe_window=(probe_start, probe_duration), field_window=field_window,
         field_nT=common["static_field_nT"],
     )
+    if section_id == "probe_signal" and live.status in ("paused", "stopped") and not export.empty:
+        export["trace_status"] = live.status
+        export["last_sample_s"] = live.prefix[0][-1]
     # Streamlit permits disabling wrapping only for horizontal containers.
     with st.container(horizontal=horizontal, wrap=not horizontal, gap="xsmall",
                       horizontal_alignment="right" if horizontal else "center"):
@@ -392,6 +397,11 @@ evolution = None
 labels = ["A", "B"] if species_B is not None else ["A"]
 configs = {"A": species_A, "B": species_B}
 _page_rendering = True
+live = st.session_state.get(key("live_probe"))
+if live is None or live.signature != transient_signature or (apply_changes and live.status == "stopped"):
+    live = LiveProbe(transient_signature)
+    st.session_state[key("live_probe")] = live
+probe_views = {}
 
 
 PROBE_PLOTS = (
@@ -407,14 +417,15 @@ PROBE_PLOTS = (
 )
 
 
-def _transient_result():
+def _transient_result(run_live=None):
     global evolution
     if evolution is None:
         with st.spinner("Calculating pumping and relaxation…"):
             try:
                 evolution = _evolution_cached(species_A, species_B, evolution_beams, common,
-                                              t1, t2, beam_windows, field_window)
+                                              t1, t2, beam_windows, field_window, _run_live=run_live)
             except (ValueError, RuntimeError) as exc:
+                live.stop()
                 st.error(str(exc))
                 st.stop()
         if evolution["sampling_limited"]:
@@ -435,11 +446,123 @@ def _pump_turn_off_species(transient, label):
     return snapshot
 
 
+def _probe_view(label, species):
+    config = configs[label]
+    with st.container(horizontal=True, gap="small", wrap=False, vertical_alignment="center"):
+        with st.container(horizontal=True, width="stretch", gap="small"):
+            for name in PLOTTED_PROBE_SIGNALS:
+                option_key = key(f"probe_option_{label}_{name}")
+                st.session_state[option_key] = name in st.session_state[key(f"plotted_probe_signals_{label}")]
+                st.checkbox(name, key=option_key, on_change=_store_plot_choice,
+                            args=(f"plotted_probe_signals_{label}", name, option_key), width="content")
+        pause_slot = st.container(width="content").empty()
+        stop_slot = st.container(width="content").empty()
+        probe_controls = st.container(width=120, horizontal_alignment="right")
+    probe_plot_specs = {plot[3]: plot for plot in PROBE_PLOTS}
+    selected_plots = [probe_plot_specs[name]
+                      for name in st.session_state[key(f"plotted_probe_signals_{label}")]]
+    columns = st.columns(2, gap="small")
+    slots = [columns[i % 2].empty() for i in range(len(selected_plots))]
+    status = st.empty()
+    active_controls = False
+
+    def buttons(active):
+        nonlocal active_controls
+        if active and active_controls:
+            return
+        active_controls = active
+        paused = live.status == "paused"
+        stopped = live.status == "stopped"
+
+        def restart():
+            st.session_state[key("live_probe")] = LiveProbe(transient_signature)
+
+        pause_slot.button("Restart" if stopped else "Continue" if paused else "Pause",
+                          key=key(f"trace_toggle_{label}_{live.status if not active else 'active'}"),
+                          disabled=not (active or paused or stopped),
+                          on_click=restart if stopped else live.pause_or_continue)
+        stop_slot.button("Stop", key=key(f"trace_stop_{label}_{'active' if active else live.status}"),
+                         disabled=not (active or paused), on_click=live.stop)
+
+    def draw(transient=None, *, preview=False):
+        probe_plots = []
+        signals = None
+        if selected_plots:
+            try:
+                if transient is None:
+                    if live.prefix is not None:
+                        times, signals = live.read(label, probes[label], common, config["n2_coeffs"])
+                else:
+                    times = transient["time_s"]
+                    signals = _probe_cached(transient[label], probes[label], common, config["n2_coeffs"])
+            except (ValueError, RuntimeError) as exc:
+                status.error(f"Probe readout failed: {exc}")
+                buttons(preview)
+                return
+        if signals is not None:
+            for index, (signal, scale, y_label, title, value_unit, explanation) in enumerate(selected_plots):
+                with slots[index].container():
+                    active_probe = ((probe_duration > 0) & (times >= probe_start)
+                                    & ((times < probe_start + probe_duration)
+                                       | ((probe_start + probe_duration == t2) & (times == t2))))
+                    plotted_signal = np.where(active_probe, signals[signal] * scale, np.nan)
+                    frame = series_frame(times, {title: plotted_signal}, y_label)
+                    if preview:
+                        chart = alt.Chart(frame).mark_line(point=len(times) == 1).encode(
+                            x=alt.X("Time (s):Q", scale=alt.Scale(domain=[0, t2])),
+                            y=alt.Y(f"{y_label}:Q", scale=alt.Scale(zero=True)),
+                        ).properties(title=title, height=260)
+                        st.altair_chart(style_altair_text(chart), width="stretch")
+                        continue
+                    _plot(frame, y_label, title,
+                          species=species, label=label, plot_id=f"probe_{signal}", value_unit=value_unit,
+                          section_plots=probe_plots,
+                          show_legend=False,
+                          explanation=explanation + (
+                              " The fixed probe uses uniform-path Jones propagation. With Weak checked, "
+                              "it does not alter the atomic evolution." if probes[label]["weak"] else
+                              " The fixed probe uses uniform-path Jones propagation, while its configured "
+                              "intensity also contributes during the probe window to the atomic evolution."
+                          ))
+        if preview:
+            buttons(True)
+            status.caption(f"Solving · {live.prefix[0][-1]:.6g} / {t2:g} s")
+        else:
+            buttons(False)
+            if transient is None and live.prefix is not None:
+                status.caption(f"{live.status.capitalize()} at {live.prefix[0][-1]:.6g} s")
+            else:
+                status.empty()
+            with probe_controls:
+                _section_controls(probe_plots, species=species, label=label,
+                                  section_id="probe_signal", title="Probe signal")
+    return draw
+
+
+def _update_probes(views):
+    if not views:
+        return
+    def preview():
+        for draw in views.values():
+            draw(preview=True)
+
+    result = None
+    if live.status not in ("paused", "stopped"):
+        # Keep transient UI messages outside the trajectory cache's replay context.
+        ui = copy_context()
+        result = _transient_result(lambda steps: ui.run(live.advance, steps, preview))
+        live.finish()
+    for draw in views.values():
+        draw(result)
+
+
 @st.fragment
 def _render_section(label, section_id):
     # Fragment reruns also need to preserve widgets hidden by a collapsed
     # section; the navigation entry point only runs on full page reruns.
     if not _page_rendering:
+        if live.status in ("running", "paused", "stopped", "ready") and live.prefix is not None:
+            st.rerun()
         preserve_persistent_page_settings()
         if st.session_state.pop(key("refresh_shared_display"), False):
             # Shared moment choices affect both species' open moment views.
@@ -473,11 +596,14 @@ def _render_section(label, section_id):
                         else "Press Apply to calculate these curves for the current conditions.")
             return
         plots = PROBE_PLOTS
-        if section_id != "probe_scan":
+        needs_transient = section_id in ("zeeman_populations", "atomic_moments")
+        if (needs_transient or (section_id == "probe_scan" and population_snapshot == "End of pump")) and live.status in ("paused", "stopped"):
+            st.info(f"The time evolution is {live.status}.")
+            return
+        if needs_transient:
             transient = _transient_result()
             physical_species, times = transient[label], transient["time_s"]
-            if section_id in ("zeeman_populations", "atomic_moments"):
-                species = _display_cached(physical_species, species["zeeman_axis"], species["moment_axis"])
+            species = _display_cached(physical_species, species["zeeman_axis"], species["moment_axis"])
         if section_id == "zeeman_populations":
             with st.container(horizontal=True, wrap=False, gap="small", vertical_alignment="center"):
                 st.markdown("Axis", width="content")
@@ -570,45 +696,13 @@ def _render_section(label, section_id):
                 _section_controls(moment_plots, species=species, label=label,
                                   section_id="atomic_moments", title="Atomic moments")
         elif section_id == "probe_signal":
-            with st.container(horizontal=True, gap="small", wrap=False, vertical_alignment="center"):
-                with st.container(horizontal=True, width="stretch", gap="small"):
-                    for name in PLOTTED_PROBE_SIGNALS:
-                        option_key = key(f"probe_option_{label}_{name}")
-                        st.session_state[option_key] = name in st.session_state[key(f"plotted_probe_signals_{label}")]
-                        st.checkbox(name, key=option_key, on_change=_store_plot_choice,
-                                    args=(f"plotted_probe_signals_{label}", name, option_key), width="content")
-                probe_controls = st.container(width=120, horizontal_alignment="right")
-            probe_plot_specs = {plot[3]: plot for plot in plots}
-            selected_plots = [probe_plot_specs[name]
-                              for name in st.session_state[key(f"plotted_probe_signals_{label}")]]
-            probe_plots = []
-            signals = None
-            if selected_plots:
-                try:
-                    signals = _probe_cached(physical_species, probes[label], common, config["n2_coeffs"])
-                except (ValueError, RuntimeError) as exc:
-                    st.error("Weak-probe readout failed: " + str(exc))
-            probe_columns = st.columns(2, gap="small")
-            if signals is not None:
-                for index, (signal, scale, y_label, title, value_unit, explanation) in enumerate(selected_plots):
-                    with probe_columns[index % 2]:
-                        active_probe = ((probe_duration > 0) & (times >= probe_start)
-                                        & ((times < probe_start + probe_duration)
-                                           | ((probe_start + probe_duration == t2) & (times == t2))))
-                        plotted_signal = np.where(active_probe, signals[signal] * scale, np.nan)
-                        _plot(series_frame(times, {title: plotted_signal}, y_label), y_label, title,
-                              species=species, label=label, plot_id=f"probe_{signal}", value_unit=value_unit,
-                              section_plots=probe_plots,
-                              show_legend=False,
-                              explanation=explanation + (
-                                  " The fixed probe uses uniform-path Jones propagation. With Weak checked, "
-                                  "it does not alter the atomic evolution." if probes[label]["weak"] else
-                                  " The fixed probe uses uniform-path Jones propagation, while its configured "
-                                  "intensity also contributes during the probe window to the atomic evolution."
-                              ))
-            with probe_controls:
-                _section_controls(probe_plots, species=species, label=label,
-                                  section_id="probe_signal", title="Probe signal")
+            if not _page_rendering and evolution is None:
+                # A full run mounts controls for every open species before starting
+                # the shared solve. Its buttons can interrupt the script mid-solve.
+                st.rerun()
+            probe_views[label] = _probe_view(label, species)
+            if not _page_rendering:
+                _update_probes({label: probe_views[label]})
         elif section_id == "probe_scan":
             # Give the controls the full section width so a longer slider
             # and the help label fit without squeezing the 30/70 plot split.
@@ -764,9 +858,18 @@ Undefined optical angles remain empty. Scan limits are independent per species.
 
 
 tabs = st.tabs([f"Alkali {label} · {configs[label]['atom_name']}" for label in labels])
-for label, tab in zip(labels, tabs):
-    with tab:
-        for section_id in ("probe_scan", "probe_signal", "zeeman_populations", "atomic_moments"):
+# Reserve the established visual order, then mount both probe views before the
+# shared solve so both species can follow and control the same trajectory.
+sections = ("probe_scan", "probe_signal", "zeeman_populations", "atomic_moments")
+locations = {(label, section): tab.container()
+             for label, tab in zip(labels, tabs) for section in sections}
+for label in labels:
+    with locations[label, "probe_signal"]:
+        _render_section(label, "probe_signal")
+_update_probes(probe_views)
+for label in labels:
+    for section_id in ("probe_scan", "zeeman_populations", "atomic_moments"):
+        with locations[label, section_id]:
             _render_section(label, section_id)
 _page_rendering = False
 st.session_state.pop(key("refresh_shared_display"), None)

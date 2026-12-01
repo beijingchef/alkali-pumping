@@ -1,4 +1,4 @@
-# Alkali Pumping v6.21.48
+# Alkali Pumping v6.21.49
 
 This Streamlit application models optical pumping, electron randomization,
 uniform ground-state relaxation, self spin exchange, and unlike-alkali spin
@@ -135,6 +135,9 @@ five workflows:
   then Atomic moments. The scan, Zeeman populations and Atomic moments start
   collapsed; Probe signal starts open. All sections create and refresh plots and controls only while open,
   including after sidebar edits, using native Streamlit open-state tracking.
+  On a fresh solve, the Probe signal curves grow as the integrator advances.
+  Pause and Continue control the shared trajectory. Stop keeps the partial
+  trace available for CSV download, and Restart begins a new solve.
   Closing all time-domain sections defers transient integration until one is
   opened; opening only the scan computes its steady state independently.
   **Auto update** and **Apply** share a native toolbar pinned to the bottom of

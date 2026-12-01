@@ -8,8 +8,10 @@ an equilibrium Jacobian. Pump, physical-probe and magnetic-field generators
 change at their configured boundaries; the atomic state remains continuous.
 """
 
+from time import monotonic
+
 import numpy as np
-from scipy.integrate import solve_ivp
+from scipy.integrate import BDF, DOP853, solve_ivp
 
 from .constants import ATOMS, cross_spin_exchange_rate_info
 from .spin_exchange import hyperfine_uncoupled_probabilities
@@ -198,8 +200,39 @@ def _density_integration_method(models, pumps_on, duration):
     return "BDF"
 
 
+def _live_interval(rhs, jacobian, method, times, initial, density):
+    """Advance the same adaptive solver, yielding completed output-grid prefixes."""
+    for algorithm in ([DOP853, BDF] if method == "DOP853" else [BDF]):
+        solver = algorithm(rhs, times[0], initial, times[-1], rtol=2e-10, atol=1e-12,
+                           **({"jac": jacobian} if algorithm is BDF else {}))
+        count = 1
+        density[0] = initial
+        yield count
+        last_update = monotonic()
+        first_trace = True
+        while solver.status == "running":
+            message = solver.step()
+            if solver.status == "failed":
+                break
+            end = times.searchsorted(solver.t, side="right")
+            if end > count:
+                values = solver.dense_output()(times[count:end]).T
+                if not np.isfinite(values).all():
+                    message = "Nonfinite interpolated density."
+                    break
+                density[count:end] = values
+                count = end
+            if (first_trace and count > 1) or monotonic() - last_update >= .25 or solver.status == "finished":
+                yield count
+                first_trace = first_trace and count == 1
+                last_update = monotonic()
+        if solver.status == "finished" and count == len(times):
+            return
+    raise RuntimeError("Density-matrix integration failed: " + str(message))
+
+
 def compute_density_evolution(species_A, species_B, beams, common, t1_s, t2_s,
-                              sample_count=801, beam_windows=None, field_window=None):
+                              sample_count=801, beam_windows=None, field_window=None, run_live=None):
     """Evolve full within-F density blocks; q axes specify output bases only.
 
     The laboratory field drives signed-g_F Larmor precession only within its
@@ -207,6 +240,19 @@ def compute_density_evolution(species_A, species_B, beams, common, t1_s, t2_s,
     generators within their own windows. The density matrix remains continuous
     across every event. Optical detunings omit magnetic shifts. No RF enters.
     """
+    steps = _density_steps(species_A, species_B, beams, common, t1_s, t2_s, sample_count,
+                           beam_windows, field_window, live=run_live is not None)
+    if run_live is not None:
+        return run_live(steps)
+    try:
+        next(steps)
+    except StopIteration as done:
+        return done.value
+    raise RuntimeError("Unexpected live update in a batch solve.")
+
+
+def _density_steps(species_A, species_B, beams, common, t1_s, t2_s, sample_count,
+                   beam_windows, field_window, live):
     from .coherent_evolution import prepare_density_model, DensityDynamics
     t1_s, t2_s = float(t1_s), float(t2_s)
     if not np.isfinite([t1_s, t2_s]).all() or not 0 <= t1_s <= t2_s or t2_s <= 0:
@@ -285,6 +331,14 @@ def compute_density_evolution(species_A, species_B, beams, common, t1_s, t2_s,
         indices = np.flatnonzero((times >= start) & (times <= stop))
         method = _density_integration_method(interval_models, pumps_on, stop - start)
         jacobian = lambda time, rho, active=pumps_on, dyn=interval_dynamics: dyn.jacobian(rho, active)
+        if live:
+            segment = slice(indices[0], indices[-1] + 1)
+            rhs = lambda time, rho: interval_dynamics.derivative(rho, pumps_on)
+            for count in _live_interval(rhs, jacobian, method, times[segment], current, density[segment]):
+                end = segment.start + count
+                yield times[:end], density[:end], models
+            current = density[indices[-1]].copy()
+            continue
         solution = solve_ivp(
             lambda time, rho, active=pumps_on, dyn=interval_dynamics: dyn.derivative(rho, active),
             (start, stop), current, method=method, t_eval=times[indices],
@@ -310,27 +364,9 @@ def compute_density_evolution(species_A, species_B, beams, common, t1_s, t2_s,
               "sampling_limited": requested_samples > sample_count}
     offset = 0
     for model in models:
-        flat = np.zeros((len(times), model["size"]**2), complex)
-        flat[:, model["density_indices"]] = density[:, offset:offset + model["density_size"]]
+        rho, trace_error, hermiticity_error, minimum_population, minimum_eigenvalue = unpack_density(
+            density, model, offset)
         offset += model["density_size"]
-        rho = flat.reshape(-1, model["size"], model["size"])
-        rotation = model["basis_rotation"]
-        rho = rotation.conj().T @ rho @ rotation
-        if not np.isfinite(rho).all():
-            raise RuntimeError("Density integration produced a nonfinite state.")
-        minimum_population = float(np.diagonal(rho, axis1=1, axis2=2).real.min())
-        trace_error = float(np.max(np.abs(np.trace(rho, axis1=1, axis2=2) - 1)))
-        hermiticity_error = float(np.max(np.abs(rho - rho.conj().transpose(0, 2, 1))))
-        rho = .5 * (rho + rho.conj().transpose(0, 2, 1))
-        eigenvalues, vectors = np.linalg.eigh(rho)
-        minimum_eigenvalue = float(eigenvalues.min())
-        if (trace_error > 1e-6 or hermiticity_error > 1e-6
-                or minimum_eigenvalue < -1e-7):
-            raise RuntimeError("Density integration did not preserve trace, Hermiticity, or positivity.")
-        # Correct only verified numerical roundoff; preserve every coherence.
-        eigenvalues = np.maximum(eigenvalues, 0)
-        eigenvalues /= eigenvalues.sum(axis=1, keepdims=True)
-        rho = (vectors * eigenvalues[:, None, :]) @ vectors.conj().transpose(0, 2, 1)
         local = np.diagonal(rho, axis1=1, axis2=2).real.copy()
         result[model["label"]] = {
             "atom_name": model["atom_name"], "ground_states": model["ground_states"],
@@ -344,6 +380,31 @@ def compute_density_evolution(species_A, species_B, beams, common, t1_s, t2_s,
             "max_hermiticity_error": hermiticity_error,
         }
     return result
+
+
+def unpack_density(density, model, offset):
+    """Restore one species in its output basis and correct verified roundoff."""
+    flat = np.zeros((len(density), model["size"]**2), complex)
+    flat[:, model["density_indices"]] = density[:, offset:offset + model["density_size"]]
+    rho = flat.reshape(-1, model["size"], model["size"])
+    rotation = model["basis_rotation"]
+    rho = rotation.conj().T @ rho @ rotation
+    if not np.isfinite(rho).all():
+        raise RuntimeError("Density integration produced a nonfinite state.")
+    minimum_population = float(np.diagonal(rho, axis1=1, axis2=2).real.min())
+    trace_error = float(np.max(np.abs(np.trace(rho, axis1=1, axis2=2) - 1)))
+    hermiticity_error = float(np.max(np.abs(rho - rho.conj().transpose(0, 2, 1))))
+    rho = .5 * (rho + rho.conj().transpose(0, 2, 1))
+    eigenvalues, vectors = np.linalg.eigh(rho)
+    minimum_eigenvalue = float(eigenvalues.min())
+    if (trace_error > 1e-6 or hermiticity_error > 1e-6
+            or minimum_eigenvalue < -1e-7):
+        raise RuntimeError("Density integration did not preserve trace, Hermiticity, or positivity.")
+    # Correct only verified numerical roundoff; preserve every coherence.
+    eigenvalues = np.maximum(eigenvalues, 0)
+    eigenvalues /= eigenvalues.sum(axis=1, keepdims=True)
+    rho = (vectors * eigenvalues[:, None, :]) @ vectors.conj().transpose(0, 2, 1)
+    return rho, trace_error, hermiticity_error, minimum_population, minimum_eigenvalue
 
 
 # Numerical population references above remain useful for the collinear limit.

@@ -152,7 +152,11 @@ shared by both species; each species has its own probe order.
   $=(I/2)P(F_a)-[(I+1)/2]P(F_b)$, with no manifold normalization. It is zero
   initially and is independent of quantization axis.
 - **Probe signal:** a row of checkboxes selects Absorption, Optical rotation
-  and Ellipticity independently for each species. Only Optical
+  and Ellipticity independently for each species. During a fresh solve the
+  selected curves grow with simulated time. **Pause** holds both species at
+  the current solver checkpoint, and **Continue** resumes there. **Stop**
+  keeps the sampled trace and its CSV available. Use **Restart** to run again.
+  A matching cached trajectory appears immediately. Only Optical
   rotation starts checked. Selected plots fill two columns, and their CSV
   contains only selected curves. An empty selection hides the graphs and
   disables the download. Probe selections do not affect the frequency scan.

@@ -58,6 +58,54 @@ class TimeEvolutionUiTests(unittest.TestCase):
             self.assertFalse(app.exception)
         return app
 
+    def test_pause_continue_stop_during_live_probe_solve(self):
+        import streamlit as st
+        from streamlit.proto.WidgetStates_pb2 import WidgetStates
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+        from streamlit.runtime.scriptrunner_utils.script_requests import RerunData
+        from alkali_pumping_app.ui.live_probe import LiveProbe
+
+        app = self.app(open_moments=False, open_zeeman=False)
+        advance = LiveProbe.advance
+        checkpoints = []
+        def press_during_solve(trace, steps, render):
+            def render_and_click():
+                render()
+                t = trace.prefix[0][-1]
+                if t <= (checkpoints[-1][0] if checkpoints else 0):
+                    return
+                key = "te_trace_stop_A_active" if checkpoints else "te_trace_toggle_A_active"
+                ctx = get_script_run_ctx()
+                states = WidgetStates(widgets=ctx.session_state.get_widget_states())
+                widget_id = ctx.session_state._state._get_widget_id(key)
+                button = next((widget for widget in states.widgets if widget.id == widget_id), None)
+                if button is None:
+                    button = states.widgets.add(id=widget_id)
+                button.trigger_value = True
+                checkpoints.append((t, trace.steps))
+                ctx.script_requests.request_rerun(RerunData(
+                    widget_states=states, page_script_hash=ctx.page_script_hash))
+                st.empty()
+            return advance(trace, steps, render_and_click)
+
+        with patch.object(LiveProbe, "advance", press_during_solve):
+            app.number_input(key="te_gamma_ER_A").set_value(137.314).run()
+            self.assertFalse(app.exception)
+            trace = app.session_state["te_live_probe"]
+            self.assertEqual(trace.status, "paused")
+            self.assertGreater(len(trace.signals["A"]["rotation_rad"]), 1)
+            app.button(key="te_trace_toggle_A_paused").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(trace.status, "stopped")
+        self.assertIsNone(trace.steps)
+        self.assertGreater(checkpoints[1][0], checkpoints[0][0])
+        self.assertIs(checkpoints[0][1], checkpoints[1][1])
+        self.assertEqual(len(trace.signals["A"]["rotation_rad"]), len(trace.prefix[0]))
+        app.button(key="te_trace_toggle_A_stopped").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.session_state["te_live_probe"].status, "complete")
+        self.assertTrue(app.button(key="te_trace_stop_A_complete").disabled)
+
     def test_page_renders_required_plots_and_two_sliders(self):
         app = self.app(open_moments=False, open_zeeman=False)
         self.assertNotIn("Time evolution", [heading.value for heading in app.main.title])

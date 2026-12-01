@@ -1,5 +1,11 @@
 # Changelog
 
+## 6.21.49 - 2026-12-01
+
+- Trace selected probe signals during transient integration for both species.
+  Add Pause/Continue and Stop to the Probe signal row. Stopped traces can be
+  downloaded or restarted. Cached trajectories display immediately.
+
 ## 6.21.48 - 2026-11-30
 
 - Disable Streamlit's ForwardMsg cache to avoid intermittent WebSocket cache
