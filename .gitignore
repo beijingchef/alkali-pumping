@@ -46,3 +46,7 @@ experiments/
 # Generated Quarto output and execution cache
 docs/_book/
 docs/.quarto/
+
+# PyInstaller outputs
+build/
+dist/

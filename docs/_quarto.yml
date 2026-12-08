@@ -39,6 +39,7 @@ book:
         - technical/numerical-methods.qmd
         - technical/condition-file-schema.qmd
         - technical/testing-and-validation.qmd
+        - technical/performance-baseline.qmd
         - technical/versioning.qmd
     - glossary.qmd
     - references.qmd

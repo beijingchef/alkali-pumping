@@ -1,0 +1,81 @@
+{
+  "method": "Streamlit AppTest in one Python process; first visit, three unchanged reruns per page, and selected control changes",
+  "environment": {
+    "python": "3.14.10",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "numpy": "2.5.2",
+    "scipy": "1.18.0",
+    "streamlit": "1.67.0"
+  },
+  "results": [
+    {
+      "scenario": "Atomic properties first run",
+      "seconds": [
+        2.204
+      ],
+      "median_seconds": 2.204
+    },
+    {
+      "scenario": "Atomic properties unchanged rerun",
+      "seconds": [
+        0.291,
+        0.298,
+        0.294
+      ],
+      "median_seconds": 0.294
+    },
+    {
+      "scenario": "ACC first visit",
+      "seconds": [
+        1.423
+      ],
+      "median_seconds": 1.423
+    },
+    {
+      "scenario": "ACC unchanged rerun",
+      "seconds": [
+        0.569,
+        0.544,
+        0.574
+      ],
+      "median_seconds": 0.569
+    },
+    {
+      "scenario": "ACC weak-probe path change",
+      "seconds": [
+        0.58
+      ],
+      "median_seconds": 0.58
+    },
+    {
+      "scenario": "Time evolution first visit",
+      "seconds": [
+        1.004
+      ],
+      "median_seconds": 1.004
+    },
+    {
+      "scenario": "Time evolution unchanged rerun",
+      "seconds": [
+        0.276,
+        0.294,
+        0.307
+      ],
+      "median_seconds": 0.294
+    },
+    {
+      "scenario": "Time evolution probe detuning change",
+      "seconds": [
+        0.328
+      ],
+      "median_seconds": 0.328
+    },
+    {
+      "scenario": "Time evolution pump intensity change",
+      "seconds": [
+        0.984
+      ],
+      "median_seconds": 0.984
+    }
+  ]
+}

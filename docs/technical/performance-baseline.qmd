@@ -1,0 +1,41 @@
+# Local performance baseline {.unnumbered #performance-baseline}
+
+## Measurement setup {#performance-setup}
+
+Measured on 2026-11-30 with Python 3.14.10, Streamlit 1.67.0, NumPy 2.5.2,
+and SciPy 1.18.0 on Windows 11. Run `tools/benchmark_ui_baseline.py`
+from the repository root with the supported Python 3.14 interpreter.
+
+The script uses Streamlit `AppTest` in one Python process with default app
+settings. Each first visit is measured once; each unchanged rerun is measured
+three times and reported as a median. Control changes are measured once. Times
+are elapsed wall-clock seconds. The script writes the full individual readings
+to `experiments/performance_baseline_2026-11-30.json`; the measured snapshot is
+preserved in [the baseline JSON](performance-baseline-2026-11-30.json).
+
+## Results {#performance-results}
+
+| Scenario | Seconds |
+| --- | ---: |
+| Atomic properties first run | 2.204 |
+| Atomic properties unchanged rerun, median | 0.294 |
+| ACC Magnetometer first visit | 1.423 |
+| ACC Magnetometer unchanged rerun, median | 0.569 |
+| ACC weak-probe path length change | 0.580 |
+| Time evolution first visit | 1.004 |
+| Time evolution unchanged rerun, median | 0.294 |
+| Time evolution probe detuning change | 0.328 |
+| Time evolution pump intensity change | 0.984 |
+
+These measurements show that changing a physical pump input takes longer than
+changing a probe readout input in this default Time evolution case. The first
+Atomic properties run also includes initial app and Python setup. `AppTest`
+measures server-side script execution; it does not measure browser rendering,
+network transfer, Community Cloud startup, or AMPS animation playback.
+The changed-input cases each have one reading, so the small differences should
+not be treated as precise performance comparisons.
+
+For follow-up work, repeat the same scenarios on the target deployment and
+record browser-visible latency and server-side timing separately. Include a
+dual-species case and a high-field or long-duration transient before making
+solver optimization decisions.
