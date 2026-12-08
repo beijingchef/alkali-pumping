@@ -19,6 +19,7 @@ The browser opens on **Reference → Atomic properties → Transition strengths*
 The top menu is divided into two groups:
 
 - **Analysis → ACC Magnetometer** contains the coupled pumping, RF, and optical-readout calculation.
+- **Analysis → Time evolution** simulates pump, magnetic-field, and probe windows, with transient observables and a separate pump-on steady-state probe scan.
 - **Reference → Light shift** explores scalar, vector, and tensor light shifts.
 - **Reference → Atomic polarizability** displays the complex scalar, vector, and tensor optical response functions.
 - **Reference → Atomic properties** displays vapor, collision, and transition-strength reference data.

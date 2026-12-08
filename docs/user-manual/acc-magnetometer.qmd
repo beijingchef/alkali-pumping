@@ -86,7 +86,7 @@ shared by the atomic and optical sections for that alkali. Weak-probe changes
 reuse the equilibrium, and changing the atomic observable leaves optical
 readout cached. Section open states and hidden display choices survive navigation;
 Save includes committed choices made in individual result sections. Saved
-condition schema 6.16 removes the former `show_rate_matrices` field; the
+condition schema 6.17 omits the former `show_rate_matrices` field; the
 physics model is unchanged.
 
 The former sidebar **Display** heading and **Show rate matrices** checkbox are
@@ -112,8 +112,9 @@ former checkbox and saved `show_allowed_only` field are removed. The selected
 transition defines the detuning reference; all relevant allowed channels,
 including off-resonant channels, still enter the calculations.
 
-Condition files use schema **6.16**. Only this version is supported; older
-files are rejected without migration. The two-manifold physics remains active.
+Condition files use schema **6.17**. Schema 6.16 files also load, with defaults
+for newly saved main-panel settings. Earlier versions are rejected. The
+two-manifold physics remains active.
 
 See [Interpreting results](interpreting-results.qmd) for the phase convention and line-shape guidance.
 

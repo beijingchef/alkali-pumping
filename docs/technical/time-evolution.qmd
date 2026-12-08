@@ -9,19 +9,19 @@ population calculation and linear RF response.
 For species $a$, in angular-frequency units,
 
 $$
-\dot\rho_a=-i[H_{B,a}/\hbar+u(t)H_{LS,a}^{pump}/\hbar+wH_{LS,a}^{probe}/\hbar,\rho_a]
-+u(t)\sum_j\mathcal D[J^{pump}_{a,j}]\rho_a
-+w\sum_j\mathcal D[J^{probe}_{a,j}]\rho_a
+\dot\rho_a=-i[b(t)H_{B,a}/\hbar+\sum_k u_k(t)H_{LS,a}^{pump,k}/\hbar+w(t)H_{LS,a}^{probe}/\hbar,\rho_a]
++\sum_k u_k(t)\sum_j\mathcal D[J^{pump,k}_{a,j}]\rho_a
++w(t)\sum_j\mathcal D[J^{probe}_{a,j}]\rho_a
 +R_{ER,a}(\mathcal P[\rho_{I,a}\otimes I_2/2]-\rho_a)
 +R_{u,a}(I\,\mathrm{Tr}\rho_a/N_a-\rho_a)
 +R_{SE,a}(\mathcal P[\rho_{I,a}\otimes\rho_{S,a}]-\rho_a)
 +R_{a\leftarrow b}(\mathcal P[\rho_{I,a}\otimes\rho_{S,b}]-\rho_a).
 $$
 
-Here $u(t)=1$ before pump turn-off and zero afterward. The fixed-probe factor
-$w$ is zero when **Weak** is checked and one when it is unchecked; in the latter
-case its rate scale is set by the probe intensity and remains active for the
-entire trajectory from $t=0$ through $t_2$.
+Here $u_k(t)$ is one during pump $k$'s configured window and zero otherwise;
+$b(t)$ similarly gates the magnetic field. The fixed-probe factor $w(t)$ is
+zero when **Weak** is checked and otherwise one during its configured window.
+The probe intensity sets its rate scale.
 $\mathcal D[J]\rho=J\rho J^\dagger-\{J^\dagger J,\rho\}/2$,
 and $\mathcal P$ removes cross-hyperfine blocks. Nuclear and electron reductions
 come from the coupled-to-uncoupled Clebsch–Gordan transformation. Electron
@@ -62,8 +62,8 @@ interference and explicit excited-state precession are omitted.
 On collinear diagonal states the dissipative populations reproduce the existing
 optical rate generator. The dispersive Hamiltonian uses the same factor and
 sign as the Light shift page. All active pumps, including off-target tails,
-contribute to this dynamics. Pump-off removes only the switchable pump terms;
-non-weak probe terms remain. Magnetic
+contribute to this dynamics during their respective windows. A non-weak probe
+contributes only during its own window. Magnetic
 shifts and light shifts are not fed back into optical detunings.
 
 The use of an excited-state-eliminated ground master equation follows the
@@ -303,8 +303,9 @@ Independent `plotted_probe_signals_A/B` lists select time-domain probe curves
 and exported columns, defaulting to Optical rotation only. The
 frequency scan has its own independent selections and defaults.
 
-Settings format 2.10 and the v4 continuous-physical-probe coherent model identifier are both required.
-Earlier settings are rejected without migration, as requested by the user.
+Settings format 2.13 and the current `v6-independent-beam-and-field-windows`
+coherent model identifier are required for new files. Version 2.12 also loads,
+with a Steady state default for the new scan population snapshot selector.
 
 The **Zeeman populations** title row in **Steady-state weak probe signal scanning**
 includes a density-matrix CSV download. It contains every matrix element,
@@ -360,5 +361,5 @@ The Euler convention fixes otherwise arbitrary coherence phases. Population
 and full-matrix CSVs record the selected axis, its laboratory unit vector,
 Euler angles and basis convention. The internal state and Jones spectra remain
 in lab-z. The four-entry display cache holds only small stationary matrices.
-Saved condition format 2.10 requires both fields; older files are rejected
-under the current-format-only policy.
+Saved condition format 2.13 requires both scan-axis fields. Version 2.12 also
+loads; earlier formats are rejected.

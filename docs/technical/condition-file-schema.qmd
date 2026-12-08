@@ -2,16 +2,16 @@
 
 ## Public interface {#condition-schema-public-interface}
 
-Saved condition files are versioned public interfaces. A file contains application identification, a format name, a schema version, a timestamp, and a `conditions` object containing every persistent user setting for that page.
+Saved condition files are versioned public interfaces. Both analysis formats identify the application, format, schema version, and physics model. ACC stores a timestamp, `conditions`, and `main_panel`; Time evolution stores its independent `settings` object.
 
-The ACC Magnetometer currently writes schema **6.16**, including the active
+The ACC Magnetometer currently writes schema **6.17**, including the active
 physics-model identifier and independent `gamma_u_A/B` uniform-relaxation
-rates. Time evolution uses its own schema **2.10**, with the same physical
-fields under an independent state namespace. ACC 6.16 removes
+rates. Time evolution uses its own schema **2.13**, with the same physical
+fields under an independent state namespace. ACC omits
 `show_rate_matrices`; its closed nested subsection is always available.
 Execution preferences `acc_auto_update` and its applied-physics signature remain
-session-local and are excluded from conditions. Schema 6.15 and obsolete
-visibility fields are rejected without migration. Light shift and Atomic
+session-local and are excluded from conditions. Earlier unsupported schemas and
+obsolete visibility fields are rejected. Light shift and Atomic
 polarizability use their own independently versioned formats.
 
 Both analysis formats replace `static_field_axis` with required
@@ -22,22 +22,23 @@ angles, missing angles and the obsolete axis field are rejected without migratio
 ## Loading {#condition-loading}
 
 The loader validates application, format, and version identifiers before
-applying values. ACC accepts only schema 6.16; Time evolution accepts only
-schema 2.10 and the v4 continuous-physical-probe coherent-model identifier.
-Older and future versions are rejected without migration, following
-the user's explicit compatibility choice for this release. Required fields
-are validated before their settings enter session state.
+applying values. ACC accepts schemas 6.17 and 6.16, supplying defaults for
+new main-panel settings in 6.17. Time evolution accepts schemas 2.13 and 2.12
+with the current `v6-independent-beam-and-field-windows` physics-model
+identifier; a 2.12 file gets a Steady state scan population snapshot. Earlier
+and future versions are rejected. Required fields are validated before their
+settings enter session state.
 
 Verification covers current-format round trips, required and unknown fields,
 integer-degree bounds and rejection of obsolete axis fields and schema
-versions. Historical files are not migrated. The current-version check remains
+versions. Only the immediately preceding supported schemas receive the stated
+defaults. The current-version check remains
 in every loader.
 
-Time evolution requires exactly the current setting names. Missing fields
+Time evolution 2.13 requires exactly the current setting names. Missing fields
 are rejected instead of being filled from defaults, and unknown fields are
-rejected instead of being ignored. Total time must be in [0.001, 30] seconds
-and pump turn-off time in [0, total time]. No historical duration extension
-or per-field migration remains.
+rejected instead of being ignored. Total time must be at least 0.001 seconds,
+with no fixed maximum; every pump, field, and probe window must fit within it.
 
 The `plotted_moments` list accepts Hyperfine polarization, Electron polarization,
 F_x, F_y, F_z, Q_qq, Q_uv and Q_uu-Q_vv, without duplicates. Empty selection
@@ -77,7 +78,7 @@ bound is at most 9990 MHz and the upper bound at least −9990 MHz.
 
 ## Probe-source settings {#probe-source-migration}
 
-Time evolution schema 2.10 includes source values `Custom`,
+Time evolution schema 2.13 includes source values `Custom`,
 `Preset D1a`, `Preset D1b`, `Preset D2a`, `Preset D2b`, and `PumpN` without a
 `weak` suffix. Selecting a preset fills
 editable fields once using the current isotope: z, 1 cm, zero azimuth and ellipticity;

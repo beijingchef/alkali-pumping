@@ -1,7 +1,8 @@
 # Time evolution {.unnumbered #time-evolution}
 
-Open **Analysis → Time evolution** to simulate pump buildup followed by dark
-relaxation. Its atom/cell, pump, probe, and quantization-axis settings are
+Open **Analysis → Time evolution** to simulate pump buildup, field-driven
+precession, probe interaction, and dark relaxation over configurable event
+windows. Its atom/cell, pump, probe, and quantization-axis settings are
 independent of ACC Magnetometer and persist across navigation.
 
 The page starts with species tabs, without a page title. Its question-mark
@@ -11,11 +12,11 @@ help is in the pinned bottom toolbar beside Auto update and Apply.
 
 Each species starts with equal probability in every ground Zeeman state,
 $p_{F,m}(0)=1/N_g$. Fa and Fb therefore start with populations proportional to
-their degeneracies, not one half each. Configured pumps are on for
-$0\le t<t_1$, and all pump intensities are zero for $t\ge t_1$. The fixed probe
-remains on. With **Weak** checked it does not enter the density-matrix equations;
+their degeneracies, not one half each. Each pump has its own start time and
+duration. The magnetic field and fixed probe also have separate windows.
+With **Weak** checked, the probe reads the state without changing it;
 unchecked, its configured intensity contributes optical pumping and light shift
-from $t=0$ through $t_2$. RF is absent.
+during its window. RF is absent.
 
 Independent $R_{u,A}$ and $R_{u,B}$ inputs appear below $R_{\mathrm{ER}}$ in
 the sidebar. Each defaults to $1\,\mathrm{s}^{-1}$ for new settings and
@@ -29,23 +30,21 @@ The full vector $\mathbf B=B(\sin\theta\cos\phi,\sin\theta\sin\phi,\cos\theta)$
 enters coherent precession. Negative strength reverses this direction.
 Density matrices remain stored in the lab-z basis, independently of display axes.
 
-- Both sliders share one row under **Event Sequence** in the sidebar below the probe configuration.
-- **Total time (s):** sets t₂, the endpoint of every plot, from 0.001 to 30 seconds.
-- **Pump turn-off time (s):** sets t₁, the common pump switch, between zero and t₂.
-- Reducing t₂ below t₁ moves t₁ to the new endpoint.
-- t₁ = 0 leaves initially unpolarized atoms in the dark throughout; t₁ = t₂
-  displays pumping buildup without a finite dark interval.
+- **Total time (s):** sets the endpoint of every plot and must be at least 0.001 s.
+- Each pump's start and duration appear below its intensity and pumping rate.
+- Magnetic-field start and duration control when precession is active.
+- Probe start and duration control when the fixed probe is read and, if it is
+  not Weak, when it perturbs the state.
 
-The maximum total time is always 30 seconds. Saved durations above that
-limit are rejected rather than extending the slider range.
-
-The dashed line marks turn-off. Populations are continuous at that time,
-although their time derivatives change. Every curve includes the initial
-state, switch, and final time.
+There is no fixed upper limit on total time, but every event window must fit
+inside it. Populations remain continuous at event boundaries, although their
+time derivatives can change. Curves include the initial and final times and
+the event boundaries.
 
 ## Startup optical configuration {#time-evolution-startup}
 
-New sessions start with $t_2=4\,\mathrm{s}$ and $t_1=1\,\mathrm{s}$.
+New sessions use a 4 s total time. Each pump starts at 0 s and lasts 1 s;
+the magnetic field and fixed probe each start at 0 s and last 4 s.
 Both species use these independent D1 pump defaults, expressed relative to
 their nuclear spin $I$:
 
@@ -227,8 +226,8 @@ that pump's spectrum, direction and polarization.
 Below the azimuth/ellipticity row, **Weak** is checked by default beside
 **I (µW/cm²)**. Checked means the fixed probe is a nonperturbing detector and
 its intensity is ignored by the atomic equations. Unchecked makes its absorption,
-repopulation and light shift act continuously throughout the complete evolution,
-including after the linked pump is off. Circular input polarization has no defined azimuth, so rotation
+repopulation and light shift act during the configured probe window, even if
+the linked pump is off. Circular input polarization has no defined azimuth, so rotation
 is unavailable. At effectively extinguished output, polarization angles are
 undefined. A geometry with no sensitivity to the generated atomic moment can
 produce a flat optical trace. The default circular pump and collinear linear
@@ -251,14 +250,14 @@ $T_a$ and $T_{ab}$ recombine full nuclear and electron reduced density matrices
 of the same or other species in a common laboratory frame. The collision rates
 are fixed by density and temperature, while the maps follow the evolving state.
 Both Zeeman coherences and populations evolve within each hyperfine level.
-The field drives signed-g-factor Larmor precession throughout; pumping includes
-coherent optical repopulation and AC-Stark evolution until turn-off.
-A non-weak fixed probe contributes the same terms continuously before and after
-turn-off, using its configured intensity.
+The field drives signed-g-factor Larmor precession during its window. Each pump
+contributes optical repopulation and AC-Stark evolution during its own window.
+A non-weak fixed probe contributes the same terms during its probe window,
+using its configured intensity.
 See the [master equation and conventions](../technical/time-evolution.qmd).
 
-The transient solver selects BDF or DOP853 independently on the two sides of
-t₁, carrying the full state continuously into the dark interval. It retains
+The transient solver selects BDF or DOP853 independently for each event
+interval, carrying the full state continuously across boundaries. It retains
 BDF for damping-dominated or short intervals, and uses DOP853 for sustained
 coherent evolution without faster damping. Both use the same relative and
 absolute tolerances, $2\times10^{-10}$ and $10^{-12}$. A failed or nonfinite
@@ -294,11 +293,14 @@ Save does not apply conditions waiting for Apply. Open validates a selected file
 before applying its settings.
 
 Open/Save uses the independent `alkali_pumping_time_evolution` JSON format,
-version **2.10**, with the coherent model identifier. Only this version is supported; older files are rejected
-without migration. Every current field is required, and unknown fields are
-rejected. No omitted settings are filled from defaults. Times must satisfy
-$0\le t_1\le t_2\le30$ s with $t_2\ge0.001$ s. Invalid values and ACC condition files are rejected
-before state changes. The ACC condition schema is **6.16**.
+version **2.13**, with the coherent model identifier. Version 2.12 also loads,
+defaulting the new scan population snapshot selector to Steady state. Earlier
+versions are rejected. Every current field is required in a 2.13 file, and
+unknown fields are rejected. Total time must be at least 0.001 s, and every
+pump, field, and probe window must fit within total
+time. There is no fixed upper limit on total time. Invalid values and ACC
+condition files are rejected before state changes. The ACC condition schema is
+**6.17**.
 
 Pump and probe F→F′ menus always show only allowed hyperfine transitions.
 The former checkbox and saved `show_allowed_only` field are removed. Selecting
@@ -308,7 +310,7 @@ including off-resonant channels, remain in the calculations.
 Each time-domain section's CSV exports all of its displayed curves, one column per curve
 and one row per time sample, in the plotted units. Column labels include the
 plot title, curve name and units. Shared metadata includes time in seconds,
-pump turn-off and total time, pump state, species, quantization axis, local
+event windows and total time, pump state, species, quantization axis, local
 alignment axes and section name. Moment and probe selections affect their
 respective downloads; rotation and ellipticity use mrad. With no curves
 selected, that section's download is disabled. Undefined optical-angle samples remain empty
@@ -336,8 +338,9 @@ in the moment frame.
 
 The weak-excitation and ground-hyperfine secular approximations remain:
 inter-F coherences, excited-hyperfine interference, explicit excited-state
-dynamics, optical saturation, and finite-beam transport are omitted. Magnetic
-and pump light shifts are not included in optical pumping or probe detunings.
+dynamics, optical saturation, and finite-beam transport are omitted. Pump
+AC-Stark shifts act on ground-state dynamics, while magnetic and pump-shifted
+optical resonances are omitted from pump and probe detunings.
 Magnetic dynamics uses the linear Zeeman Hamiltonian rather than Breit–Rabi mixing.
 
 The **Zeeman populations** title row in **Steady-state weak probe signal scanning**
