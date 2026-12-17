@@ -6,11 +6,22 @@ from math import isfinite, pi, sqrt
 from sympy import Rational
 from sympy.physics.wigner import wigner_3j, wigner_6j
 
+from .constants import ATOMS
+from .spectroscopy import doppler_fwhm_MHz
+
 
 K_B = 1.380649e-23
 AMU_KG = 1.66053906660e-27
 TORR_PA = 133.32236842105263
 BUFFER_GAS_FILL_TEMPERATURE_C = 25.0
+
+
+# Vacuum wavelengths for reference isotopes outside the simulation database.
+# Steck, Sodium D Line Data, and Tiecke, Properties of Potassium, Tables 7–8.
+_REFERENCE_LINES = {
+    "Na23": {"lambda_D1_nm": 589.7558147, "lambda_D2_nm": 589.1583264},
+    "K41": {"lambda_D1_nm": 770.107919192, "lambda_D2_nm": 766.70045870},
+}
 
 
 ATOMIC_PROPERTY_DATA = {
@@ -189,7 +200,13 @@ def alkali_thermal_properties(isotope, temperature_C, self_er_cross_section_cm2=
         self_er_rate_s = (
             density_cm3 * self_er_cross_section_cm2 * mean_relative_velocity_m_s * 100.0
         )
+    lines = ATOMS[isotope] if isotope in ATOMS else _REFERENCE_LINES[isotope]
+    optical_atom = {**lines, "mass_amu": atom["mass_amu"]}
     return {
+        "doppler_fwhm_MHz": {
+            line: doppler_fwhm_MHz(optical_atom, line, float(temperature_C))
+            for line in ("D1", "D2")
+        },
         "temperature_K": temperature_K,
         "phase": phase,
         "pressure_torr": pressure_torr,

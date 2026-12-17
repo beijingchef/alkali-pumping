@@ -18,7 +18,7 @@ from .spin_exchange import hyperfine_uncoupled_probabilities
 from .system_model import build_species_linear_model
 
 
-TIME_EVOLUTION_MODEL_VERSION = "v6-independent-beam-and-field-windows"
+TIME_EVOLUTION_MODEL_VERSION = "v7-hfs-and-probe-feedback"
 TIME_EVOLUTION_SOLVER_VERSION = "v2-prepared-rhs-analytic-jacobian-and-rate-selection"
 
 

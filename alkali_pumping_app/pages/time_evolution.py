@@ -9,6 +9,7 @@ import numpy as np
 import streamlit as st
 
 from alkali_pumping_app.physics.constants import ATOMS
+from alkali_pumping_app.ui.orientation_stability import render_stability
 from alkali_pumping_app.physics.scan_basis import SCAN_POPULATION_AXES, scan_axis_direction
 from alkali_pumping_app.ui.time_evolution_cache import (
     evolution_cached as _evolution_cached, display_cached as _display_cached,
@@ -252,6 +253,9 @@ def _section_controls(plots, *, species, label, section_id, title, export_frame=
         probe_window=(probe_start, probe_duration), field_window=field_window,
         field_nT=common["static_field_nT"],
     )
+    if not export.empty:
+        export["hfs_interference"] = common["hfs_interference"]
+        export["probe_feedback_enabled"] = common["probe_feedback"]
     if section_id == "probe_signal" and live.status in ("paused", "stopped") and not export.empty:
         export["trace_status"] = live.status
         export["last_sample_s"] = live.prefix[0][-1]
@@ -349,7 +353,7 @@ st.session_state.setdefault(key("auto_update"), True)
 register_persistent_page_settings([key("auto_update")])
 register_persistent_page_settings([
     key(f"{section}_open_{label}") for label in ("A", "B")
-    for section in ("zeeman_populations", "atomic_moments", "probe_signal", "probe_scan")
+    for section in ("zeeman_populations", "atomic_moments", "probe_signal", "probe_scan", "stability")
 ])
 for label in ("A", "B"):
     st.session_state.setdefault(key(f"probe_scan_population_snapshot_{label}"), POPULATION_SNAPSHOTS[0])
@@ -955,5 +959,8 @@ for label in labels:
     for section_id in ("probe_scan", "zeeman_populations", "atomic_moments"):
         with locations[label, section_id]:
             _render_section(label, section_id)
+for label, tab in zip(labels, tabs):
+    with tab:
+        render_stability(label, configs[label], probes[label], common)
 _page_rendering = False
 st.session_state.pop(key("refresh_shared_display"), None)

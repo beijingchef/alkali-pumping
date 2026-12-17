@@ -38,8 +38,6 @@ ATOMIC_PROPERTIES_SETTING_KEYS = (
         for gas_name in BUFFER_GASES
     ),
     "grotrian_line",
-    "grotrian_Fg",
-    "grotrian_Fe",
     "grotrian_sigma_minus_v522",
     "grotrian_pi_v522",
     "grotrian_sigma_plus_v522",
@@ -150,7 +148,7 @@ def _grotrian_figure(isotope, line, Fg, Fe, polarizations, scale_width, labels):
     axis.set_xlabel("Magnetic quantum number m", fontsize=text_fontsize)
     axis.tick_params(axis="x", labelsize=text_fontsize)
     axis.set_yticks([])
-    axis.set_title(f'{atom["label"]} {line} hyperfine–Zeeman transition strengths',
+    axis.set_title(f'{atom["label"]} {line} · F = {_format_F(Fg)} → F′ = {_format_F(Fe)} · Transition strengths',
                    fontsize=text_fontsize)
     axis.spines[["left", "right", "top"]].set_visible(False)
     axis.grid(axis="x", alpha=0.16)
@@ -171,42 +169,75 @@ def _thermal_tab(isotope, temperature_C):
     reference_sigma = SELF_ELECTRON_RANDOMIZATION_CROSS_SECTION_CM2[atom["element"]]
     sigma_key = f"atomic_self_er_sigma_{isotope}"
     st.session_state.setdefault(sigma_key, reference_sigma or 0.0)
-    cross_sections = st.columns(2)
-    cross_sections[0].metric(
-        "Self spin-exchange cross section", f'{atom["spin_exchange_cross_section_cm2"]:.2e} cm²'
-    )
-    sigma = cross_sections[1].number_input(
-        "Self electron-randomization cross section (cm²)",
-        min_value=0.0,
-        step=1e-18,
-        format="%.4e",
-        key=sigma_key,
-    )
-    # An unknown reference with no user-supplied value is unavailable, not zero.
-    values = alkali_thermal_properties(
-        isotope, temperature_C, None if reference_sigma is None and sigma == 0.0 else sigma
-    )
-    row1 = st.columns(3)
-    row1[0].metric("Saturated-vapor number density", f'{values["density_cm3"]:.4e} cm⁻³')
-    row1[1].metric("Self spin-exchange rate", f'{values["spin_exchange_rate_s"]:.4e} s⁻¹')
-    self_er_rate = values["self_er_rate_s"]
-    row1[2].metric(
-        "Self electron-randomization rate",
-        "Unavailable" if self_er_rate is None else f"{self_er_rate:.4e} s⁻¹",
-    )
-    if self_er_rate is None:
-        st.info("No built-in self electron-randomization cross section is available for this element. "
-                "Enter a measured cross section to calculate its rate.")
-    row2 = st.columns(2)
-    row2[0].metric("RMS atomic velocity", f'{values["rms_velocity_m_s"]:.3f} m/s')
-    row2[1].metric("Mean relative velocity", f'{values["mean_relative_velocity_m_s"]:.3f} m/s')
-    st.caption(
-        f'Saturated vapor is treated as the {values["phase"]} phase; '
-        f'calculated vapor pressure = {values["pressure_torr"]:.4e} Torr. '
-        "Both self-collision rates are nσv̄rel, without nuclear slowing down. "
-        "Self electron randomization uses a binary spin-destruction cross section, "
-        "held constant at the entered value."
-    )
+    st.html("""
+        <style>
+        .st-key-thermal_readings .stMetric div {
+            font-size: 1.25rem;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.35;
+        }
+        .st-key-thermal_readings .stMetric label p {
+            font-size: 0.875rem;
+        }
+        </style>
+    """)
+    with st.container(key="thermal_readings"):
+        vapor, motion = st.columns(2, border=True)
+        doppler, collisions = st.columns(2, border=True)
+        with collisions:
+            st.markdown("#### Self-collisions")
+            exchange, randomization = st.columns(2)
+            exchange.metric(
+                "Spin-exchange cross section", f'{atom["spin_exchange_cross_section_cm2"]:.2e} cm²'
+            )
+            sigma = randomization.number_input(
+                "Electron-randomization cross section (cm²)",
+                min_value=0.0,
+                step=1e-18,
+                format="%.4e",
+                key=sigma_key,
+            )
+
+        values = alkali_thermal_properties(
+            isotope, temperature_C, None if reference_sigma is None and sigma == 0.0 else sigma
+        )
+        with vapor:
+            st.markdown("#### Saturated vapor")
+            pressure, density = st.columns(2)
+            pressure.metric("Vapor pressure", f'{values["pressure_torr"]:.4e} Torr')
+            density.metric("Number density", f'{values["density_cm3"]:.4e} cm⁻³')
+            st.caption(f'Condensed phase · {values["phase"]} at {values["temperature_K"]:.2f} K')
+
+        with motion:
+            st.markdown("#### Atomic motion")
+            rms, relative = st.columns(2)
+            rms.metric("RMS atomic speed", f'{values["rms_velocity_m_s"]:.2f} m/s')
+            relative.metric("Mean relative speed", f'{values["mean_relative_velocity_m_s"]:.2f} m/s')
+            st.caption("Relative speed is averaged over pairs of atoms of the selected isotope.")
+
+        with doppler:
+            st.markdown("#### Doppler broadening")
+            for column, line in zip(st.columns(2), ("D1", "D2")):
+                column.metric(f"{line} FWHM", f'{values["doppler_fwhm_MHz"][line]:.2f} MHz')
+            st.caption(
+                "Gaussian full width at half maximum from thermal motion alone. "
+                "Natural and collisional broadening are excluded."
+            )
+
+        with collisions:
+            exchange_rate, randomization_rate = st.columns(2)
+            exchange_rate.metric("Self spin-exchange rate", f'{values["spin_exchange_rate_s"]:.4e} s⁻¹')
+            rate = values["self_er_rate_s"]
+            randomization_rate.metric(
+                "Self electron-randomization rate",
+                "Unavailable" if rate is None else f"{rate:.4e} s⁻¹",
+            )
+            if rate is None:
+                st.info("Enter a measured electron-randomization cross section to calculate its rate.")
+            st.caption(
+                "Both rates use nσv̄rel without nuclear slowing down. "
+                "The entered spin-destruction cross section is held constant."
+            )
 
 
 _BUFFER_PRESSURE_COLUMN = "Fill pressure at 25 °C (Torr)"
@@ -241,7 +272,7 @@ def _store_buffer_table_edits(isotope, editor_key):
 def _buffer_tab(isotope, temperature_C):
     atom = atomic_property_record(isotope)
     element = atom["element"]
-    line = st.radio("Optical transition", ["D1", "D2"], horizontal=True, key="atomic_properties_line")
+    line = st.sidebar.radio("Optical transition", ["D1", "D2"], horizontal=True, key="atomic_properties_line")
     st.caption(
         f"Fill pressures are specified at {BUFFER_GAS_FILL_TEMPERATURE_C:g} °C in a sealed cell. "
         f"Results use the sidebar temperature ({temperature_C:g} °C). "
@@ -338,19 +369,26 @@ def _buffer_tab(isotope, temperature_C):
 
 def _transition_tab(isotope):
     atom = atomic_property_record(isotope)
-    control_panel, graph_panel = st.columns([0.28, 0.72], gap="large")
-    with control_panel:
+    with st.sidebar:
         st.markdown("#### Grotrian controls")
         line = st.selectbox("Fine-structure line", ["D1", "D2"], key="grotrian_line")
         Je = 0.5 if line == "D1" else 1.5
         ground_F = allowed_hyperfine_F(atom["I"], 0.5)
         excited_F = allowed_hyperfine_F(atom["I"], Je)
-        if st.session_state.get("grotrian_Fg") not in ground_F:
-            st.session_state["grotrian_Fg"] = ground_F[0]
-        if st.session_state.get("grotrian_Fe") not in excited_F:
-            st.session_state["grotrian_Fe"] = excited_F[0]
-        Fe = st.selectbox("Excited F′", excited_F, format_func=_format_F, key="grotrian_Fe")
-        Fg = st.selectbox("Ground F", ground_F, format_func=_format_F, key="grotrian_Fg")
+        st.markdown("**Hyperfine transitions**")
+        branches = {}
+        keys = []
+        for Fe in excited_F:
+            for Fg in ground_F:
+                # Electric dipole selection rule, excluding F = 0 → F′ = 0.
+                if not abs(Fe - Fg) <= 1 <= Fe + Fg:
+                    continue
+                key = f"grotrian_branch_{isotope}_{line}_{Fg}_{Fe}"
+                st.session_state.setdefault(key, not keys)
+                keys.append(key)
+                if st.checkbox(f"F = {_format_F(Fg)} → F′ = {_format_F(Fe)}", key=key):
+                    branches[key] = (Fg, Fe)
+        register_persistent_page_settings(keys)
         st.markdown("**Polarization**")
         with st.container(horizontal=True, gap="small", wrap=False):
             sigma_minus = st.checkbox("σ−", key="grotrian_sigma_minus_v522")
@@ -372,18 +410,30 @@ def _transition_tab(isotope):
         selected.append(0)
     if sigma_plus:
         selected.append(1)
-    with graph_panel:
-        figure, transitions = _grotrian_figure(
-            isotope, line, Fg, Fe, selected, scale_width, labels
-        )
-        st.pyplot(figure, width="stretch")
-        plt.close(figure)
-        summed_strength = sum(row["strength"] for row in transitions)
-        st.caption(
-            f'{len(transitions)} allowed transition(s); summed displayed strength = '
-            f'{format_transition_strength_vertical_fraction(summed_strength)}. '
-            "Colors and strength normalization follow the supplied Mathematica notebook."
-        )
+
+    # Keep the selection sequence independently for each isotope and D line.
+    order_key = f"grotrian_order_{isotope}_{line}"
+    order = [key for key in st.session_state.get(order_key, []) if key in branches]
+    order.extend(key for key in branches if key not in order)
+    st.session_state[order_key] = order
+    if not order:
+        st.info("Select a hyperfine transition in the sidebar to see its diagram.")
+        return
+
+    for start in range(0, len(order), 2):
+        for column, key in zip(st.columns(2), order[start:start + 2]):
+            Fg, Fe = branches[key]
+            figure, transitions = _grotrian_figure(
+                isotope, line, Fg, Fe, selected, scale_width, labels
+            )
+            column.pyplot(figure, width="stretch", alt=figure.axes[0].get_title())
+            plt.close(figure)
+            summed_strength = sum(row["strength"] for row in transitions)
+            column.caption(
+                f"{len(transitions)} allowed transition(s) · "
+                f"summed displayed strength = {format_transition_strength_vertical_fraction(summed_strength)}."
+            )
+    st.caption("Colors and strength normalization follow the supplied Mathematica notebook.")
 
 
 def render_atomic_properties():
@@ -401,23 +451,24 @@ def render_atomic_properties():
             format_func=lambda name: ATOMIC_PROPERTY_DATA[name]["label"],
             key="atomic_properties_isotope",
         )
-        temperature_C = st.slider(
+    atom = atomic_property_record(isotope)
+    st.caption(
+        f'Atomic mass {atom["mass_amu"]:.10g} u · nuclear spin I = {_format_F(atom["I"])}'
+    )
+    thermal_tab, buffer_tab, transition_tab = st.tabs(
+        ["Thermal", "Buffer-gas collisions", "Transition strengths"],
+        default="Transition strengths",
+        key="atomic_properties_tab",
+        on_change="rerun",
+    )
+    if thermal_tab.open or buffer_tab.open:
+        temperature_C = st.sidebar.slider(
             "Temperature (°C)",
             min_value=-20.0,
             max_value=300.0,
             step=0.5,
             key="atomic_properties_temperature_C",
         )
-    atom = atomic_property_record(isotope)
-    st.caption(
-        f'Atomic mass {atom["mass_amu"]:.10g} u · nuclear spin I = {_format_F(atom["I"])}'
-    )
-    thermal_tab, buffer_tab, transition_tab = st.tabs(
-        ["Thermal & spin exchange", "Buffer-gas collisions", "Transition strengths"],
-        default="Transition strengths",
-        key="atomic_properties_tab",
-        on_change="rerun",
-    )
     if thermal_tab.open:
         with thermal_tab:
             _thermal_tab(isotope, temperature_C)

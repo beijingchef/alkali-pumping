@@ -1,4 +1,4 @@
-# Alkali Pumping v6.21.52
+# Alkali Pumping v6.22.0
 
 This Streamlit application models optical pumping, electron randomization,
 uniform ground-state relaxation, self spin exchange, and unlike-alkali spin
@@ -258,6 +258,29 @@ Run from this directory:
 streamlit run alkali_pumping.py
 ```
 
+## Optical effects and stability
+
+The two **Optical effects** checkboxes are independent and off by default.
+**Excited hyperfine interference** combines the scattering paths through
+different excited hyperfine levels for the pumps and physical probes.
+**Probe propagation feedback** updates the light driving the atoms using
+the path average of the propagated intensity and polarization. It assumes
+rapid atomic mixing. Weak probes still only measure the state.
+
+For a stability scan, uncheck **Weak**, set a positive intensity and zero
+ellipticity, then open **Orientation stability · zero field** under the
+species tab. Choose the frequency half-width, number of points and percentage
+variation around the input intensity. **Run stability scan** computes curves
+at the nominal intensity and the lower and upper values. Set variation to
+zero for one curve. Download the numerical values as CSV. The scan runs on
+demand using current sidebar inputs, independently of Apply and Auto update.
+
+Each curve describes the selected species alone, with pumps and magnetic
+field off and the linear probe on continuously. A positive rate amplifies
+small longitudinal orientation. A negative rate damps it. Near zero, the
+transient can take much longer than the configured duration. A rate is a
+local stability result, not a prediction of the final signal amplitude.
+
 ## Dual-alkali behavior
 
 - ACC Magnetometer and Time evolution each have independent `R_u,A` and
@@ -380,7 +403,7 @@ relevant allowed transitions, including off-resonant contributions.
 ACC writes condition schema **6.17**, including Zeeman column selection and
 AMPS manifold, RF inputs, phase, and camera views. It also loads v6.16 files,
 using defaults for the newly saved main-panel settings. Time evolution writes
-settings schema **2.13**, including its population snapshot selection, and
+settings schema **2.14**. Both new optical effects default off for 2.13 and 2.12. It
 loads v2.12 files with a steady-state snapshot default. Both formats require
 every field in the current version, reject unknown fields, and preserve stored
 values from supported older files. Time evolution enforces 0 ≤ t₁ ≤ t₂

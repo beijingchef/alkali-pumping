@@ -13,7 +13,7 @@ from ..physics.time_evolution import TIME_EVOLUTION_MODEL_VERSION
 
 
 FORMAT = "alkali_pumping_time_evolution"
-SCHEMA_VERSION = "2.13"
+SCHEMA_VERSION = "2.14"
 PREVIOUS_SCHEMA_VERSION = "2.12"
 PREFIX = "te_"
 PLOTTED_MOMENTS = (
@@ -36,7 +36,7 @@ SHARED_KEYS = (
 )
 DEFAULTS = {key: deepcopy(DEFAULT_STARTUP_CONDITION[key]) for key in SHARED_KEYS
             if key in DEFAULT_STARTUP_CONDITION}
-DEFAULTS.update(condition_name="time-evolution", t2_s=4.0,
+DEFAULTS.update(hfs_interference=False, probe_feedback=False, condition_name="time-evolution", t2_s=4.0,
                 field_start_s=0.0, field_duration_s=4.0,
                 probe_start_s=0.0, probe_duration_s=4.0,
                 plotted_moments=["Hyperfine polarization", "F_z"])
@@ -172,11 +172,15 @@ def parse_settings_payload(payload):
     if not isinstance(payload, dict) or payload.get("app") != "alkali_pumping" or payload.get("format") != FORMAT:
         raise ValueError("This is not a Time evolution settings file.")
     version = payload.get("version")
-    if version not in (SCHEMA_VERSION, PREVIOUS_SCHEMA_VERSION):
-        raise ValueError(f"Unsupported Time evolution settings version; expected {SCHEMA_VERSION} or {PREVIOUS_SCHEMA_VERSION}.")
-    if payload.get("physics_model") != TIME_EVOLUTION_MODEL_VERSION:
+    if version not in (SCHEMA_VERSION, "2.13", PREVIOUS_SCHEMA_VERSION):
+        raise ValueError(f"Unsupported Time evolution settings version; expected {SCHEMA_VERSION}, 2.13 or {PREVIOUS_SCHEMA_VERSION}.")
+    expected = (TIME_EVOLUTION_MODEL_VERSION if version == SCHEMA_VERSION
+                else "v6-independent-beam-and-field-windows")
+    if payload.get("physics_model") != expected:
         raise ValueError("Unsupported or missing Time evolution physics model.")
     settings = payload.get("settings")
+    if version != SCHEMA_VERSION and isinstance(settings, dict):
+        settings = dict(settings, hfs_interference=False, probe_feedback=False)
     if version == PREVIOUS_SCHEMA_VERSION:
         if not isinstance(settings, dict):
             raise ValueError("Settings must be a JSON object.")

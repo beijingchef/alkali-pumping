@@ -102,6 +102,8 @@ def evolution_export_dataframe(evolution, label, probe_signals, config, probe, c
         "probe_line": probe["line"], "probe_detuning_MHz": probe["detuning_MHz"],
         "probe_direction": probe["k_axis"], "probe_path_length_cm": probe["path_length_cm"],
         "probe_input_azimuth_deg": probe["azimuth_deg"], "probe_input_ellipticity_deg": probe["ellipticity_deg"],
+        "hfs_interference": common.get("hfs_interference", False),
+        "probe_feedback": common.get("probe_feedback", False),
         "probe_weak": probe.get("weak", True),
         "probe_intensity_uW_cm-2": probe.get("intensity", 0.0),
     }

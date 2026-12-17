@@ -568,12 +568,31 @@ class TimeEvolutionUiTests(unittest.TestCase):
             self.assertEqual(app.selectbox(key='te_probe_scan_axis_A').value,'probe minor')
             self.assertEqual(app.selectbox(key='te_probe_scan_axis_B').value,'probe minor')
 
+    def test_stability_scan_and_optional_effects(self):
+        app = self.app(open_moments=False, open_zeeman=False)
+        app.checkbox(key="te_auto_update").uncheck().run()
+        for name in ("hfs_interference", "probe_feedback"):
+            self.assertFalse(app.checkbox(key="te_"+name).value)
+            app.checkbox(key="te_"+name).check()
+        app.checkbox(key="te_probe_weak_A").uncheck()
+        app.session_state["te_stability_open_A"] = True
+        app.session_state["te_probe_source_A"] = "Custom"
+        app.session_state["te_probe_ellipticity_deg_A"] = 0.
+        app.run()
+        self.assertFalse(app.exception)
+        app.number_input(key="te_stability_A_count").set_value(3)
+        app.button(key="te_stability_A_run").click().run()
+        self.assertFalse(app.exception)
+        signature, rows = app.session_state["te_stability_A_results"]
+        self.assertTrue(signature[2]["probe_feedback"] and signature[2]["hfs_interference"])
+        self.assertEqual(len(rows), 9)
+
     def test_section_open_states_survive_navigation_for_both_species(self):
         app = self.app(open_moments=False, open_zeeman=False)
         app.selectbox(key='te_atom_B_name').select('Rb85').run()
-        sections = ('probe_scan', 'probe_signal', 'zeeman_populations', 'atomic_moments')
+        sections = ('probe_scan', 'probe_signal', 'zeeman_populations', 'atomic_moments', 'stability')
         expected = {}
-        for label, states in (('A', (True, False, False, True)), ('B', (False, True, True, False))):
+        for label, states in (('A', (True, False, False, True, True)), ('B', (False, True, True, False, False))):
             for section, opened in zip(sections, states):
                 state_key = f'te_{section}_open_{label}'
                 expected[state_key] = opened

@@ -8,7 +8,7 @@ Condition files preserve user inputs and display selections as JSON. ACC Magneto
 
 ACC Magnetometer writes schema **6.17** and also loads **6.16**, supplying
 defaults for main-panel settings added in 6.17. Time evolution writes settings
-schema **2.13** and also loads **2.12**, defaulting its new scan population
+schema **2.14** and reads 2.13 and 2.12 with both optical effects off. Version 2.12 defaults its scan population
 snapshot selector to Steady state. Earlier schemas are rejected. Current-format
 files require every field and reject unknown fields. Time evolution has no fixed
 upper limit on total time; every configured event window must fit within it.

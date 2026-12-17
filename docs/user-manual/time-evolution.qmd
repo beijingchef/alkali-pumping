@@ -292,10 +292,35 @@ input edits remain unapplied; commit them normally before Save to include them.
 Save does not apply conditions waiting for Apply. Open validates a selected file
 before applying its settings.
 
+## Optical effects and stability
+
+The two **Optical effects** checkboxes are independent and off by default.
+**Excited hyperfine interference** combines the scattering paths through
+different excited hyperfine levels for the pumps and physical probes.
+**Probe propagation feedback** updates the light driving the atoms using
+the path average of the propagated intensity and polarization. It assumes
+rapid atomic mixing. Weak probes still only measure the state.
+
+For a stability scan, uncheck **Weak**, set a positive intensity and zero
+ellipticity, then open **Orientation stability · zero field** under the
+species tab. Choose the frequency half-width, number of points and percentage
+variation around the input intensity. **Run stability scan** computes curves
+at the nominal intensity and the lower and upper values. Set variation to
+zero for one curve. Download the numerical values as CSV. The scan runs on
+demand using current sidebar inputs, independently of Apply and Auto update.
+
+Each curve describes the selected species alone, with pumps and magnetic
+field off and the linear probe on continuously. A positive rate amplifies
+small longitudinal orientation. A negative rate damps it. Near zero, the
+transient can take much longer than the configured duration. A rate is a
+local stability result, not a prediction of the final signal amplitude.
+
+## Saved settings
+
 Open/Save uses the independent `alkali_pumping_time_evolution` JSON format,
-version **2.13**, with the coherent model identifier. Version 2.12 also loads,
+version **2.14**. Versions 2.13 and 2.12 load with both optical effects off, with 2.12
 defaulting the new scan population snapshot selector to Steady state. Earlier
-versions are rejected. Every current field is required in a 2.13 file, and
+versions are rejected. Every current field is required in a 2.14 file, and
 unknown fields are rejected. Total time must be at least 0.001 s, and every
 pump, field, and probe window must fit within total
 time. There is no fixed upper limit on total time. Invalid values and ACC

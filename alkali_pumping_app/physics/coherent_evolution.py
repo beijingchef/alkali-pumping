@@ -37,6 +37,16 @@ def basis_rotation(states, q_axis):
     return expm(-1j * angle * sum(spin_matrices(states)) / np.sqrt(3))
 
 
+def pathway_gram(detunings, responses, width):
+    """Doppler average of a_i a_j*, a=gamma/(gamma-i delta), gamma=width/2.
+
+    Partial fractions give the Voigt sum below for a common velocity.
+    Pressure broadening is treated as homogeneous, without extra dephasing.
+    """
+    d, z = np.asarray(detunings), np.asarray(responses)
+    return .5 * (z[:, None] + z.conj()) * width / (width - 1j * (d[:, None] - d))
+
+
 def _optical_terms(model, common, *, continuous):
     """Weak-excitation Lindblad jumps and optical AC-Stark H/hbar (s^-1)."""
     atom, states, n = model['atom'], model['ground_states'], model['size']
@@ -62,6 +72,7 @@ def _optical_terms(model, common, *, continuous):
                     common['n2_pressure_torr'], common['temperature_C'], coeff['width'])
         width = atom[line]['gamma_nat_MHz'] + coeff['width'] * common['n2_pressure_torr']
         doppler = doppler_fwhm_MHz(atom, line, common['temperature_C'])
+        paths = {}
         for Fe in sorted({e['F'] for e in excited}):
             ei = np.array([i for i, e in enumerate(excited) if e['F'] == Fe])
             # Sum_q D_q^dagger D_q = I_e, including all outgoing F.
@@ -75,14 +86,27 @@ def _optical_terms(model, common, *, continuous):
                     delta - coeff['shift'] * common['n2_pressure_torr'], width, doppler)
                 # Same Voigt scattering and dispersive normalization as Light shift.
                 h_light += .5 * rate * response.imag * (a.conj().T @ a)
+                path = []
                 for Fo in sorted({g['F'] for g in states}):
                     mask = np.array([g['F'] == Fo for g in states])
                     for dipole in dipoles:
                         emission = dipole[ei].T / np.sqrt(decay_norm)[None, :]
                         emission = emission * mask[:, None]
-                        jump = np.sqrt(rate * max(0., response.real)) * emission @ a
-                        if np.any(jump):
-                            jumps.append(jump)
+                        path.append(emission @ a)
+                paths.setdefault(Fi, []).append((delta, response, path))
+        # Only indistinguishable paths (same Fi, Fo and emitted q) interfere.
+        for group in paths.values():
+            detunings, responses, amplitudes = zip(*group)
+            if common.get("hfs_interference"):
+                gram = pathway_gram(detunings, responses, width)
+                values, vectors = np.linalg.eigh(gram)
+                if values.min() < -1e-10:
+                    raise ValueError("Non-positive scattering correlation matrix")
+                factors = vectors.T * np.sqrt(rate * np.maximum(values, 0))[:, None]
+                channels = np.einsum("ij,jqab->iqab", factors, amplitudes)
+            else:
+                channels = np.sqrt(rate * np.maximum(np.real(responses), 0))[:, None, None, None] * amplitudes
+            jumps.extend(j for channel in channels for j in channel if np.any(j))
     return jumps, h_light
 
 
@@ -130,6 +154,16 @@ def prepare_density_model(model, common, output_axis):
                  density_light_shift=switched_light_shift[np.ix_(indices, indices)],
                  density_optical=switched_optical[np.ix_(indices, indices)],
                  max_larmor_hz=float(np.max(np.abs(g))) * MU_B_OVER_H_HZ_PER_T * 1e-9 * abs(field))
+    model['feedback'] = []
+    if common.get('probe_feedback'):
+        from .probe_feedback import prepare_feedback
+        for beam in model['beams']:
+            if beam.get('continuous') and beam.get('path_length_cm', 0) > 0:
+                def generator(az, el):
+                    source = dict(beam, azimuth_deg=az, ellipticity_deg=el)
+                    js, h = _optical_terms(dict(model, beams=[source]), common, continuous=True)
+                    return optical_generator(h, js)[1][np.ix_(indices, indices)]
+                model['feedback'].append(prepare_feedback(model, common, beam, generator))
     return model
 
 
@@ -144,6 +178,8 @@ class DensityDynamics:
 
     def __init__(self, models):
         self.models = tuple(models)
+        from .probe_feedback import Feedback
+        self.feedback = [Feedback(models, i) for i in range(len(models[0].get('feedback', [])))]
         self.boundaries = np.cumsum([0, *[m['density_size'] for m in models]])
         self.slices = tuple(slice(a, b) for a, b in zip(self.boundaries[:-1], self.boundaries[1:]))
         self.size = int(self.boundaries[-1])
@@ -186,6 +222,8 @@ class DensityDynamics:
                 e = partner / (partner[0] + partner[3])
                 value += m['R_SE_cross'] * (m['recombine'] @ np.outer(nuclear[i], e).ravel())
             result[self.slices[i]] = value
+        for feedback in self.feedback:
+            result += feedback.correction(state)
         return result
 
     def jacobian(self, state, pumps_on):
@@ -210,6 +248,8 @@ class DensityDynamics:
                 local += m['R_SE_cross'] * (to_nuclear @ m['nuclear_map'])
                 result[self.slices[i], self.slices[j]] = m['R_SE_cross'] * (to_electron @ de)
             result[self.slices[i], self.slices[i]] = local
+        for feedback in self.feedback:
+            result += feedback.jacobian(state)
         return result
 
 
@@ -240,4 +280,8 @@ def density_derivative(state, models, pumps_on):
         equilibrium = (np.eye(m['size']) * trace / m['size']).ravel()[m['density_indices']]
         d += m['R_u'] * (equilibrium - rho)
         derivatives.append(d)
-    return np.concatenate(derivatives)
+    result = np.concatenate(derivatives)
+    if models[0].get("feedback"):
+        for feedback in DensityDynamics(models).feedback:
+            result += feedback.correction(state)
+    return result

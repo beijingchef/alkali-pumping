@@ -21,6 +21,18 @@ class AtomicPropertiesTests(unittest.TestCase):
             ["Na23", "K39", "K41", "Rb85", "Rb87", "Cs133"],
         )
 
+    def test_thermal_doppler_widths(self):
+        widths = alkali_thermal_properties("Rb87", 25)["doppler_fwhm_MHz"]
+        self.assertAlmostEqual(widths["D1"], 500.269, places=3)
+        self.assertAlmostEqual(widths["D2"], 509.719, places=3)
+        for isotope in ATOMIC_PROPERTY_DATA:
+            with self.subTest(isotope=isotope):
+                cold = alkali_thermal_properties(isotope, 25)["doppler_fwhm_MHz"]
+                hot = alkali_thermal_properties(isotope, 100)["doppler_fwhm_MHz"]
+                self.assertGreater(cold["D2"], cold["D1"])
+                for line in ("D1", "D2"):
+                    self.assertAlmostEqual(hot[line] / cold[line], sqrt(373.15 / 298.15))
+
     def test_vapor_density_and_self_exchange_rate_increase_with_temperature(self):
         cold = alkali_thermal_properties("Rb87", 20.0)
         hot = alkali_thermal_properties("Rb87", 100.0)

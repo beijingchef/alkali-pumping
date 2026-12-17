@@ -19,7 +19,7 @@ class TimeEvolutionConditionTests(unittest.TestCase):
         settings.update(probe_duration_s=35., t2_s=61.)
         self.assertEqual(parse_settings_payload(build_settings_payload(settings)), settings)
         payload = build_settings_payload(DEFAULTS)
-        self.assertEqual(payload["version"], "2.13")
+        self.assertEqual(payload["version"], "2.14")
         self.assertTrue(payload["settings"]["probe_weak_A"])
         self.assertEqual(payload["settings"]["probe_intensity_A"], 1.0)
         self.assertNotIn("q_axis_A", payload["settings"])
@@ -144,6 +144,13 @@ class TimeEvolutionConditionTests(unittest.TestCase):
         payload = build_settings_payload(settings)
         self.assertEqual(parse_settings_payload(payload), settings)
         previous = build_settings_payload(DEFAULTS)
+        previous["physics_model"] = "v6-independent-beam-and-field-windows"
+        previous["version"] = "2.13"
+        for name in ("hfs_interference", "probe_feedback"):
+            del previous["settings"][name]
+        self.assertEqual(parse_settings_payload(previous), DEFAULTS)
+        enabled = dict(DEFAULTS, hfs_interference=True, probe_feedback=True)
+        self.assertEqual(parse_settings_payload(build_settings_payload(enabled)), enabled)
         previous["version"] = "2.12"
         del previous["settings"]["probe_scan_population_snapshot_A"]
         del previous["settings"]["probe_scan_population_snapshot_B"]

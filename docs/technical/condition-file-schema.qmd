@@ -6,7 +6,7 @@ Saved condition files are versioned public interfaces. Both analysis formats ide
 
 The ACC Magnetometer currently writes schema **6.17**, including the active
 physics-model identifier and independent `gamma_u_A/B` uniform-relaxation
-rates. Time evolution uses its own schema **2.13**, with the same physical
+rates. Time evolution uses its own schema **2.14**, with the same physical
 fields under an independent state namespace. ACC omits
 `show_rate_matrices`; its closed nested subsection is always available.
 Execution preferences `acc_auto_update` and its applied-physics signature remain
@@ -23,8 +23,8 @@ angles, missing angles and the obsolete axis field are rejected without migratio
 
 The loader validates application, format, and version identifiers before
 applying values. ACC accepts schemas 6.17 and 6.16, supplying defaults for
-new main-panel settings in 6.17. Time evolution accepts schemas 2.13 and 2.12
-with the current `v6-independent-beam-and-field-windows` physics-model
+new main-panel settings in 6.17. Time evolution writes 2.14 with model `v7-hfs-and-probe-feedback` and required booleans `hfs_interference` and `probe_feedback`. Both default off for 2.13 and 2.12
+with the previous `v6-independent-beam-and-field-windows` physics-model
 identifier; a 2.12 file gets a Steady state scan population snapshot. Earlier
 and future versions are rejected. Required fields are validated before their
 settings enter session state.
@@ -35,7 +35,7 @@ versions. Only the immediately preceding supported schemas receive the stated
 defaults. The current-version check remains
 in every loader.
 
-Time evolution 2.13 requires exactly the current setting names. Missing fields
+Time evolution 2.14 requires exactly the current setting names. Missing fields
 are rejected instead of being filled from defaults, and unknown fields are
 rejected instead of being ignored. Total time must be at least 0.001 seconds,
 with no fixed maximum; every pump, field, and probe window must fit within it.
@@ -78,7 +78,7 @@ bound is at most 9990 MHz and the upper bound at least −9990 MHz.
 
 ## Probe-source settings {#probe-source-migration}
 
-Time evolution schema 2.13 includes source values `Custom`,
+Time evolution schema 2.14 includes source values `Custom`,
 `Preset D1a`, `Preset D1b`, `Preset D2a`, `Preset D2b`, and `PumpN` without a
 `weak` suffix. Selecting a preset fills
 editable fields once using the current isotope: z, 1 cm, zero azimuth and ellipticity;

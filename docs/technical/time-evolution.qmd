@@ -1,5 +1,67 @@
 # Coherent Time evolution
 
+## Optional optical effects and stability
+
+The Rb-87 D1 excited-state hyperfine constant is 408.340 MHz
+([Datar et al.](https://arxiv.org/abs/1611.02406)), giving an 816.680 MHz
+splitting. Old files preserve detuning relative to the selected transition.
+The corresponding absolute frequencies and predicted trajectories can change.
+The other built-in hyperfine constants were compared with the
+[alkali hyperfine survey](https://arxiv.org/abs/2209.11423). The retained
+Rb-87 D2 values use Ye et al. and K-39 uses Falke et al. Rb-85 and Cs-133
+retain the previous spectroscopy convention. In particular, Cs D1 A is
+291.9201 MHz compared with the survey average of 291.9263 MHz. This release
+does not refit pressure coefficients, vapor density or collision rates.
+
+### Scattering amplitudes
+
+For fixed incident and final ground manifolds and emitted polarization,
+let $D_i$ be the dipole product for intermediate manifold $i$. With
+**Excited hyperfine interference**, the jump correlation matrix is
+
+$$
+G_{ij}=\frac{\Gamma (V_i+V_j^*)}{2[\Gamma-i(\Delta_i-\Delta_j)]}.
+$$
+
+Here $\Gamma$ is the homogeneous FWHM in MHz and $V$ is the complex Voigt
+response normalized to peak absorption. This follows by partial fractions
+of $a_i a_j^*$ at a common Doppler shift $u$, where
+$a_i=(\Gamma/2)/[\Gamma/2-i(\Delta_i-u)]$, before velocity averaging.
+Diagonalizing $G$ gives coherent linear combinations of $D_i$ with
+nonnegative jump rates. With the option off only the diagonal contributes.
+Different beams add independently. This treatment omits additional
+collision-induced loss of pathway coherence and excited-state mixing.
+
+### Probe propagation feedback
+
+In the fast-mixing limit each species has one shared density matrix.
+At every evaluation the target species determines the Jones propagation
+through its probe path, using the same transverse tensor as detection.
+For normalized distance $s=z/L$, the unnormalized Stokes vector satisfies
+$dS/ds=M(\rho)S$. The upper right block of the exponential of
+$\left(\begin{smallmatrix} M&S_{\rm in}\\0&0\end{smallmatrix}\right)$
+gives $\int_0^1 S(s)\,ds$ even for singular $M$.
+The optical generator is linear in these four Stokes components, including
+the light shift. The BDF Jacobian includes the derivative of the exponential.
+Both species see each propagated beam. Off-target susceptibility is omitted
+from propagation. The weak probe and external pumps receive no feedback.
+This model does not resolve spatial spin gradients, diffusion, velocity
+classes, reflected beams or radiation trapping.
+
+### Orientation stability
+
+At zero field with one linear probe, the unoriented state is axial about the
+electric vector. Solve the stationary equations for equal populations of
+opposite magnetic sublevels in that basis, preserving trace. Check positivity
+and the full residual. Restrict the complete Jacobian to trace-free variations
+and plot the largest real eigenvalue part among modes with nonzero overlap
+with total angular momentum along the probe. Units are inverse seconds.
+The scan is a single-species diagnostic using the configured density, without
+the other species, pumps, field or timing windows. It includes the chosen
+optical effects. The zero crossing is sensitive to the model and parameters.
+
+## Ground-state dynamics
+
 The Time evolution page uses a ground-hyperfine secular density matrix
 $\rho=\rho_{F_a}\oplus\rho_{F_b}$, initially $I/N_g$. Every $m,m'$ element
 within either manifold is retained. Inter-manifold coherences at the ground
@@ -303,9 +365,9 @@ Independent `plotted_probe_signals_A/B` lists select time-domain probe curves
 and exported columns, defaulting to Optical rotation only. The
 frequency scan has its own independent selections and defaults.
 
-Settings format 2.13 and the current `v6-independent-beam-and-field-windows`
-coherent model identifier are required for new files. Version 2.12 also loads,
-with a Steady state default for the new scan population snapshot selector.
+Settings format 2.14 and the current `v7-hfs-and-probe-feedback`
+coherent model identifier are required for new files. Versions 2.13 and 2.12 load with both effects off,
+using a Steady state default for the 2.12 scan population snapshot selector.
 
 The **Zeeman populations** title row in **Steady-state weak probe signal scanning**
 includes a density-matrix CSV download. It contains every matrix element,
@@ -361,5 +423,5 @@ The Euler convention fixes otherwise arbitrary coherence phases. Population
 and full-matrix CSVs record the selected axis, its laboratory unit vector,
 Euler angles and basis convention. The internal state and Jones spectra remain
 in lab-z. The four-entry display cache holds only small stationary matrices.
-Saved condition format 2.13 requires both scan-axis fields. Version 2.12 also
+Saved condition format 2.14 requires both scan-axis fields. Version 2.13 or 2.12 also
 loads; earlier formats are rejected.

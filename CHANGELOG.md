@@ -1,5 +1,14 @@
 # Changelog
 
+## 6.22.0 - 2026-12-15
+
+- Update the Rb-87 D1 excited hyperfine A constant to 408.340 MHz across the app.
+- Add optional coherent scattering via excited hyperfine levels and fast-mixing
+  probe propagation feedback to Time evolution. Both start off.
+- Add a zero-field, single-species orientation stability scan and CSV export.
+- Write Time evolution schema 2.14 and load 2.12 and 2.13 with both effects off.
+  Relative detunings are preserved. Updated spectroscopy can change results.
+
 ## 6.21.52 - 2026-12-01
 
 - Set the live probe refresh-rate range to 0.5–30 Hz.

@@ -323,6 +323,7 @@ def perturbing_probe_beam(label, probe):
         "azimuth_deg": probe["azimuth_deg"], "ellipticity_deg": probe["ellipticity_deg"],
         "selected_transition": probe["selected_transition"],
         "transition_label": probe["transition_label"], "continuous": True,
+        "path_length_cm": probe["path_length_cm"],
     }
 
 
@@ -400,6 +401,15 @@ def render_sidebar():
         for label, tab in zip(("A", "B"), st.tabs(["Probe-A", "Probe-B"])):
             with tab:
                 probes[label] = _probe(label, atoms[label], coefficients[label], pressure, label == "B" and not active_B)
+        st.header("Optical effects")
+        common["hfs_interference"] = st.checkbox(
+            "Excited hyperfine interference", key=key("hfs_interference"),
+            help="Combine scattering amplitudes via different F′ levels for all driving beams. "
+                 "Pressure broadening is modeled as homogeneous.")
+        common["probe_feedback"] = st.checkbox(
+            "Probe propagation feedback", key=key("probe_feedback"),
+            help="For non-weak probes, feed path-averaged intensity and polarization back into "
+                 "the dynamics. Assumes rapid atomic mixing and target-species propagation.")
         _time_controls()
         with controls.container():
             cols = st.columns([0.2, 0.2, 0.6], gap="xsmall", vertical_alignment="bottom")
